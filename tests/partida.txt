@@ -1,0 +1,126 @@
+wait 20
+shot 01_title
+key enter
+wait 40
+key enter
+type Leandro
+wait 2
+shot 02_name
+key enter
+wait 150
+expect 2
+shot 03_intro
+key esc
+wait 60
+expect 3
+shot 04_town
+hold right 90
+wait 5
+shot 05_store_door
+key E
+wait 60
+expect 4
+key 2
+wait 40
+shot 06_store_nogold
+key 1
+wait 10
+key 3
+wait 60
+expect 3
+hold right 282
+wait 40
+key E
+wait 60
+expect 5
+hold right 130
+wait 5
+shot 07_dungeon
+key E
+wait 60
+expect 6
+wait 30
+shot 08_fight
+key 2
+wait 20
+shot 09_dodge
+wait 60
+key 1
+wait 20
+shot 10_enemy_hit
+wait 48
+shot 11_hero_hit
+wait 60
+key 1
+wait 110
+key 1
+wait 200
+state
+shot 12_victory
+key 3
+wait 60
+expect 7
+wait 80
+key 2
+wait 130
+shot 13_egg
+state
+wait 60
+key 3
+wait 60
+expect 3
+key esc
+wait 2
+shot 14_pause
+key 2
+wait 2
+key 1
+wait 30
+shot 15_saved
+wait 5
+key esc
+key 2
+key 1
+key esc
+key esc
+wait 2
+set gold 400
+set xp 8
+hold right 175
+wait 5
+shot 16_castle
+key E
+wait 60
+expect 6
+key 3
+wait 60
+expect 3
+key esc
+key 3
+wait 2
+shot 17_load
+key 1
+wait 60
+expect 4
+set gold 300
+key 2
+wait 2
+key 2
+wait 2
+key 2
+wait 60
+state
+shot 18_sword
+set hp 900
+key 3
+wait 60
+click 470 180
+wait 200
+click 470 180
+wait 200
+click 470 180
+wait 200
+click 400 180
+wait 300
+state
+shot 19_walkclick

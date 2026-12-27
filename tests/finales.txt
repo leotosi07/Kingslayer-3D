@@ -1,0 +1,62 @@
+wait 1
+music title
+key enter
+wait 40
+type Ana
+key enter
+wait 60
+key esc
+wait 60
+expect 3
+music town
+set hp 2000
+set weapon 3
+set xp 20
+hold right 545
+wait 5
+key E
+wait 60
+expect 6
+music king
+shot 20_king
+key 1
+wait 14
+shot 21_king_swing
+wait 110
+key 1
+wait 60
+shot 22_king_hit
+wait 70
+key 1
+wait 200
+key 1
+wait 200
+expect 9
+music win
+shot 23_win
+state
+key 1
+wait 60
+expect 3
+state
+hold right 355
+hold right 190
+wait 5
+key E
+wait 60
+expect 6
+set hp 10
+key 1
+wait 200
+expect 8
+music lose
+shot 24_lose
+key 2
+wait 2
+shot 25_noload
+key esc
+wait 2
+key 3
+wait 60
+expect 0
+music title

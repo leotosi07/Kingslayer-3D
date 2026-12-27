@@ -1,0 +1,30 @@
+key enter
+wait 40
+type Ana
+key enter
+wait 40
+key esc
+wait 60
+expect 3
+hold right 150
+wait 3
+shot 30_final
+key f2
+wait 2
+shot 31_normal
+key f2
+wait 2
+shot 32_roughness
+key f2
+wait 2
+shot 33_ao
+key f2
+wait 2
+shot 34_shadows
+key f2
+wait 2
+shot 35_sss
+key f2
+hold right 60
+wait 160
+shot 36_town_sun

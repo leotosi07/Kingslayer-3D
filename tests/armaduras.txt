@@ -1,0 +1,55 @@
+key enter
+wait 40
+type Leo
+key enter
+wait 40
+key esc
+wait 60
+expect 3
+set gold 300
+hold right 88
+key E
+wait 60
+expect 4
+music store
+shot 40_store_rod
+key 2
+wait 25
+shot 41_buy_dagger
+wait 80
+key 2
+wait 25
+shot 42_buy_axe
+wait 80
+key 2
+wait 25
+shot 43_buy_sword
+wait 80
+state
+key 3
+wait 60
+expect 3
+hold right 282
+key E
+wait 60
+expect 5
+music dungeon
+hold right 236
+shot 44_dungeon_sword
+key E
+wait 60
+expect 6
+music battle
+shot 45_soldier
+key 1
+wait 17
+shot 46_soldier_windup
+wait 5
+shot 47_soldier_hit
+wait 38
+shot 48_hero_windup
+wait 8
+shot 49_hero_hit
+wait 110
+shot 50_soldier_dead
+music dungeon
