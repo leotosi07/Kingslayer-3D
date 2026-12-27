@@ -1,0 +1,43 @@
+# Segunda mitad del bosque: fogata y tres peleas (bosque.txt cubre la primera)
+key enter
+wait 40
+type Ana
+key enter
+wait 40
+key esc
+wait 60
+expect 3
+set weapon 2
+set xp 36
+set strength 2
+set forest 7
+hold left 60
+key E
+wait 60
+expect 10
+set hp 60
+hold left 393
+wait 5
+shot 73_camp
+key E
+wait 12
+shot 74_rested
+state
+key E
+wait 30
+shot 75_ashes
+set hp 900
+hold left 130
+key E
+wait 60
+fight
+hold left 120
+key E
+wait 60
+fight
+hold left 120
+key E
+wait 60
+fight
+expect 10
+state

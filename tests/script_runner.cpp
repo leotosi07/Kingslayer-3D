@@ -40,18 +40,30 @@ int main(int argc, char** argv) {
             std::istringstream s(line);
             std::string op, a;
             int n = 0;
-            if (!(s >> op)) continue;
+            if (!(s >> op) || op[0] == '#') continue;  // # = comentario
             Input in;
             if (op == "wait") { s >> n; while (n-- > 0) tick(in); }
             else if (op == "key") { s >> a; in.hit[code(a)] = true; tick(in); }
             else if (op == "hold") { s >> a >> n; in.down[code(a)] = true; while (n-- > 0) tick(in); }
+            else if (op == "fight") {  // ataca hasta salir de la pelea; en cada nivel elige la primera mejora
+                Input hit;
+                hit.hit['1'] = true;
+                for (n = 0; n < 60 && (g.scene == Scene::Battle || n == 0); n++) { tick(hit); for (int i = 0; i < 150; i++) tick(in); }
+                if (g.scene == Scene::Battle) { printf("FALLO: la pelea no termina\n"); bad++; }
+            }
+            else if (op == "win") {  // ataca hasta vencer y se queda en la pantalla de victoria
+                Input hit;
+                hit.hit['1'] = true;
+                for (int xp = g.st.xp, i = 0; g.st.xp == xp && g.scene == Scene::Battle && i < 6000; i++) tick(i % 10 ? in : hit);
+                if (g.scene != Scene::Battle) { printf("FALLO: no se gano la pelea\n"); bad++; }
+            }
             else if (op == "type") { s >> in.text; tick(in); }
             else if (op == "click") { s >> in.mx >> in.my; in.click = in.moved = true; tick(in); }
-            else if (op == "set") { s >> a >> n; (a == "gold" ? g.st.gold : a == "xp" ? g.st.xp : a == "hp" ? g.st.hp : g.st.weapon) = n; }
+            else if (op == "set") { s >> a >> n; (a == "gold" ? g.st.gold : a == "xp" ? g.st.xp : a == "hp" ? g.st.hp : a == "potions" ? g.st.potions : a == "forest" ? g.st.forest : a == "strength" ? g.st.strength : a == "vitality" ? g.st.vitality : g.st.weapon) = n; }
             else if (op == "shot") { s >> a; savePng(out + "/" + a + ".png", canvas.copy()); }
             else if (op == "expect") { s >> n; if (int(g.scene) != n) { printf("FALLO '%s': escena %d\n", line.c_str(), int(g.scene)); bad++; } }
             else if (op == "music") { s >> a; if (a != trackName(currentMusic())) { printf("FALLO '%s': suena %s\n", line.c_str(), trackName(currentMusic())); bad++; } }
-            else if (op == "state") printf("escena %d hp %d oro %d xp %d arma %d\n", int(g.scene), g.st.hp, g.st.gold, g.st.xp, g.st.weapon);
+            else if (op == "state") printf("escena %d hp %d/%d oro %d xp %d nivel %d arma %d pociones %d bosque %d\n", int(g.scene), g.st.hp, g.st.maxHp(), g.st.gold, g.st.xp, g.st.level(), g.st.weapon, g.st.potions, g.st.forest);
             else { printf("orden desconocida: %s\n", op.c_str()); bad++; }
         }
         QueryPerformanceCounter(&t1);

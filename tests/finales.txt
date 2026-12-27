@@ -11,7 +11,8 @@ expect 3
 music town
 set hp 2000
 set weapon 3
-set xp 20
+set strength 5
+set forest 127
 hold right 545
 wait 5
 key E
@@ -27,10 +28,7 @@ key 1
 wait 60
 shot 22_king_hit
 wait 70
-key 1
-wait 200
-key 1
-wait 200
+fight
 expect 9
 music win
 shot 23_win
@@ -39,15 +37,17 @@ key 1
 wait 60
 expect 3
 state
-hold right 355
-hold right 190
-wait 5
+hold right 368
+key E
+wait 60
+expect 5
+hold right 130
 key E
 wait 60
 expect 6
-set hp 10
-key 1
-wait 200
+set hp 1
+fight
+wait 30
 expect 8
 music lose
 shot 24_lose

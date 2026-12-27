@@ -361,6 +361,53 @@ static Loop lose(std::string* e) {  // La menor: lamento
     return m;
 }
 
+static Loop forest(std::string* e) {  // Mi dorico, 3/4 lento: arpa y flauta entre los arboles
+    Score s{.34f, 6, e};
+    Loop m(24 * 6 * s.unit);
+    const std::string A = "E4/2 G4 B4/3  A4/3 C#5/3  B4/4 G4/2  F#4/3 D4/3  E4/2 G4 B4/3  D5/3 B4/3  C#5/2 A4 E4/3  F#4/6 ";
+    const std::string B = "E5/3 D5 C5/2  B4/4 D5/2  C5/2 A4 E5/3  B4/6  G4/3 C5/3  D5/2 A4 F#4/3  D#5/3 B4/3  F#4/6 ";
+    const std::string ca = "Em A Em D Em G A Bm ", cb = "C G Am Em C D B B ";
+    auto c = s.chords(ca + cb + ca, 24);
+    for (int b = 0; b < 24; b++) {
+        float r = near(c[b].root, 82), f = near(c[b].fifth, 123), o = near(c[b].root, 165), t = near(c[b].third, 247), pat[6] = {r, f, o, t, o, f};
+        for (int i = 0; i < 6; i++) pluck(m, s.t(b, float(i)) + (i % 2) * .012f, pat[i], i ? .15f : .26f, .3f - i * .1f, .5f, .7f, 3);
+        if (b % 4 == 0) bell(m, s.t(b, 3), near(c[b].fifth, 659), .035f, b % 8 ? .5f : -.5f, 3.5f);
+        if (b >= 8) drum(m, s.t(b, 0), 52, .13f, .8f, .1f);
+    }
+    pads(m, s, Instrument::Strings, c, 0, {.07f, 0, .8f, .8f, .8f, .002f}, 165);
+    pads(m, s, Instrument::Choir, {c.begin() + 8, c.begin() + 16}, 8, {.045f, 0, .9f, 1, 1, .003f}, 247);
+    Voice fl{.24f, -.08f, .7f, .08f, .2f, .006f};
+    lead(m, Instrument::Flute, s.melody(A, 0, 8), fl); lead(m, Instrument::Strings, s.melody(B, 8, 8), {.19f, .1f, .7f, .15f, .3f, .005f}); lead(m, Instrument::Flute, s.melody(A, 16, 8), fl);
+    for (auto& n : s.melody(A, 16, 8)) pluck(m, n.at, n.f, .2f, .2f, .5f, .85f, 2.2f);
+    return m;
+}
+static Loop beast(std::string* e) {  // Re menor, 6/8 veloz: el Gran Lobo, todo tambores y metales
+    Score s{.158f, 6, e};
+    Loop m(32 * 6 * s.unit);
+    const std::string A = "D4/2 E4 F4/3  A4/2 G4 F4/3  F4/2 D4 Bb4/3  A4/6  D4/2 F4 A4/3  C5/2 A4 F4/3  Bb4/2 A4 G4/3  A4/3 C#5/3 ";
+    const std::string B = "D5/3 Bb4/3  A4/4 F4/2  G4/2 Bb4 Eb5/3  D5/6  D5/3 G5/3  F5/3 D5/3  E5/3 C#5/3  A4/6 ";
+    const std::string ca = "Dm Dm Bb A Dm F Gm A ", cb = "Gm Dm Eb Dm Gm Bb A A ";
+    auto c = s.chords(ca + ca + cb + ca, 32);
+    for (int b = 0; b < 32; b++) {
+        float r = near(c[b].root, 58), f = near(c[b].fifth, 87), n[6] = {r, r, f, r, r * 2, f};
+        for (int i = 0; i < 6; i++) {
+            sustain(m, Instrument::Bass, s.t(b, float(i)), s.unit * .65f, n[i], {i % 3 ? .18f : .28f, 0, .08f, .008f, .06f, 0});
+            float q[3] = {c[b].root, c[b].fifth, c[b].third};
+            sustain(m, Instrument::Strings, s.t(b, float(i)), s.unit * .45f, near(q[i % 3], 165), {.10f, .3f, .3f, .012f, .08f, 0});
+        }
+        drum(m, s.t(b, 0), 50, .46f, .5f); drum(m, s.t(b, 2), 72, .22f, .25f); drum(m, s.t(b, 3), 58, .36f, .4f); drum(m, s.t(b, 5), 72, .26f, .25f);
+        if (b % 2) drum(m, s.t(b, 3), 160, .13f, .15f, 1.5f);
+        if (b % 8 == 7) for (int i = 0; i < 6; i++) drum(m, s.t(b, i * .5f + 3), 80 + i * 8.f, .12f + i * .025f, .22f, .6f);
+        if (b % 8 == 0) bell(m, s.t(b, 0), pitch("D4"), .13f, 0, 3);
+    }
+    pads(m, s, Instrument::Choir, {c.begin() + 16, c.begin() + 24}, 16, {.09f, 0, .7f, .12f, .3f, .004f}, 220);
+    Voice br{.25f, -.1f, .4f, .025f, .1f, .002f};
+    lead(m, Instrument::Brass, s.melody(A, 0, 8), br, .5f); lead(m, Instrument::Brass, s.melody(A, 8, 8), br);
+    lead(m, Instrument::Strings, s.melody(B, 16, 8), {.25f, .1f, .5f, .05f, .16f, .005f}); lead(m, Instrument::Brass, s.melody(B, 16, 8), {.15f, -.1f, .4f, .04f, .12f, .002f}, .5f);
+    lead(m, Instrument::Brass, s.melody(A, 24, 8), br); lead(m, Instrument::Strings, s.melody(A, 24, 8), {.18f, .15f, .45f, .04f, .14f, .005f}, 2);
+    return m;
+}
+
 // ------------------------------------------------------------ sala y volumen final
 static void reverb(Loop& m) {
     // Ocho ecos realimentados y dos difusores por canal. Se recorre el bucle dos veces para que la cola del final suene al principio.
@@ -389,19 +436,19 @@ static void reverb(Loop& m) {
 }
 
 const char* trackName(Track t) {
-    static const char* n[] = {"none", "title", "town", "store", "dungeon", "battle", "king", "secret", "win", "lose"};
+    static const char* n[] = {"none", "title", "town", "store", "dungeon", "battle", "king", "secret", "win", "lose", "forest", "beast"};
     return n[int(t)];
 }
 
 std::vector<int16_t> composeTrack(Track t, std::string* problems) {
-    Loop (*make[])(std::string*) = {nullptr, title, town, store, dungeon, battle, king, secret, win, lose};
+    Loop (*make[])(std::string*) = {nullptr, title, town, store, dungeon, battle, king, secret, win, lose, forest, beast};
     if (t <= Track::None || t >= Track::Count) return {};
     Loop m = make[int(t)](problems);
     reverb(m);
     // Mismo volumen medio para todos; los picos se redondean en vez de recortarse.
     double sum = 0;
     for (int i = 0; i < m.n; i++) sum += m.l[i] * m.l[i] + m.r[i] * m.r[i];
-    float target = t == Track::Dungeon || t == Track::Lose ? .085f : t == Track::Battle || t == Track::King ? .125f : .105f;
+    float target = t == Track::Dungeon || t == Track::Lose ? .085f : t == Track::Battle || t == Track::King || t == Track::Beast ? .125f : t == Track::Forest ? .09f : .105f;
     float gain = target / float(std::sqrt(sum / (2.0 * m.n)) + 1e-9);
     std::vector<int16_t> out(size_t(m.n) * 2);
     auto limit = [](float v) { float a = std::fabs(v); if (a > .5f) a = .5f + .4f * std::tanh((a - .5f) / .4f); return int16_t(std::copysign(a, v) * 32767); };

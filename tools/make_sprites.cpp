@@ -526,6 +526,141 @@ static void closeups(const std::string& d) {
     }
 }
 
+// ------------------------------------------------------------ el bosque
+static const Ramp BARK{0xFF17101F, 0xFF2A1C2C, 0xFF44303A, 0xFF69494A};
+static const Ramp ROCK{0xFF15131F, 0xFF2C2B42, 0xFF444462, 0xFF6A6B90};
+static const u32 LEAF[3] = {0xFF16263A, 0xFF21404A, 0xFF3C6655};
+
+static void trunk(Image& g, Relief& z, int x, int base, int w, int seed, int moss = 60) {
+    for (int y = 0; y < base; y++) {
+        double k = std::exp(-(base - y) / (w * .55)), half = w / 2.0 * (1 + 1.0 * k + .16 * (noise1(y / 23.0, seed) - .5)), c = x + 7 * (noise1(y / 60.0, seed + 1) - .5) * (base - y) / double(base);
+        for (int i = int(c - half); i <= int(c + half); i++) {
+            double u = (i + .5 - c) / half, ridge = noise1((i - c) / half * w * .22 + 40 + 1.5 * noise1(y / 17.0, seed + 5), seed + 2), crack = rnd(i / 2, y / 9, seed);
+            if (std::fabs(u) > 1) continue;
+            double v = .62 - u * .55 + (ridge - .5) * 1.1 + (crack > .86 ? -.45 : 0);
+            u32 col = v < .22 ? BARK.o : v < .5 ? BARK.d : v < .86 ? BARK.m : BARK.l;
+            if (u < .25 && base - y < moss && noise1(y / 6.0 + i / 9.0, seed + 7) > .42 + (base - y) / (moss * 2.2)) col = rnd(i / 2, y / 2, seed) > .5 ? LEAF[2] : LEAF[1];
+            if (std::fabs(u) > 1 - 1.4 / half) col = BARK.o;
+            g.set(i, y, col);
+            z.g.set(i, y, Relief::enc(4 + w * .42 * std::sqrt(1 - u * u) + ridge * 3.5));
+        }
+    }
+}
+static void foliage(Image& g, double cx, double cy, double rx, double ry, int n, double size, int seed) {
+    for (int k = 0; k < 3; k++) for (int i = 0; i < n; i++) {
+        double a = rnd(i, seed, 5) * 2 * PI, r = std::sqrt(rnd(i, seed, 6));
+        disc(g, cx + std::cos(a) * r * rx - k * size * .3, cy + std::sin(a) * r * ry - k * size * .5, size - k * size * .32, LEAF[k]);
+    }
+}
+static void fern(Image& g, int x, int base, int h, int seed) {
+    for (int b = 0; b < 7; b++) {
+        double side = (b - 3) / 3.0, L = h * (1 - std::fabs(side) * .25) * (.8 + .4 * rnd(b, seed));
+        for (int t = 0; t < int(L); t++) {
+            double u = t / L, px = x + side * L * (u * .55 + u * u * .5), py = base - std::sin(u * 2.1) * L * .85;
+            int w = int((1 - u) * h * .13 + 1);
+            for (int j = -w; j <= w; j++) if ((t + std::abs(j)) % 3 || !j) g.set(int(px) + (std::fabs(side) < .3 ? j : 0), int(py) + (std::fabs(side) < .3 ? 0 : j), j < 0 && b % 2 ? LEAF[2] : t % 5 == 0 ? LEAF[0] : LEAF[1]);
+        }
+    }
+}
+static void glowcap(Image& g, int x, int base, int s) {  // hongo que brilla
+    rect(g, x - 1, base - s, 2 + s / 5, s, 0xFFD2C6A6);
+    for (int j = 0; j < s * 2 / 3; j++) { int w = int(std::sqrt(1 - std::pow(1 - (j + .5) / (s * .667), 2)) * s * .8); rect(g, x - w, base - s - s * 2 / 3 + 2 + j, 2 * w + 1, 1, 0xFF7CF0D0); }
+}
+static void web(Image& g, P c, double r, double from, double to) {
+    const u32 silk = 0xFF9C93B8;
+    for (int i = 0; i <= 5; i++) { double a = from + (to - from) * i / 5; line(g, c, go(c, a, r), silk); }
+    for (int k = 1; k <= 5; k++) for (int i = 0; i < 5; i++) { double q = r * k / 5.4; line(g, go(c, from + (to - from) * i / 5, q), go(c, from + (to - from) * (i + 1) / 5, q * .97), silk); }
+}
+static void skull(Image& g, Relief& z, int x, int y, int k) {
+    static const char* rows[8] = {"..kkkkkk..", ".kWWWWwwk.", "kWWWwwwwwk", "kWkkwwkkwk", "kwkkwwkkwk", ".kwwkkwwk.", "..kwkwkk..", "...kkkk..."};
+    for (int j = 0; j < 8 * k; j++) for (int i = 0; i < 10 * k; i++) { auto it = PAL.find(rows[j / k][i / k]); if (it != PAL.end()) g.set(x + i, y + j, it->second); }
+    z.ball(x + 5 * k, y + 4 * k, 4.5 * k, 8);
+}
+static void cave(Image& g, Relief& z, int cx, int rx, int ry, int mw, int mh, int seed) {  // guarida: roca con boca oscura
+    for (int y = 196 - ry - 8; y < 196; y++) for (int x = cx - rx - 8; x < cx + rx + 8; x++) {
+        double u = double(x - cx) / rx, v = double(196 - y) / ry, edge = 1 - std::pow(std::fabs(u), 2.4) - std::pow(v, 2.2) + .22 * (noise1(x / 9.0, seed) - .5) + .18 * (noise1(y / 7.0 + x / 30.0, seed + 1) - .5);
+        if (edge < 0) continue;
+        double wx = x + 9 * noise1(y / 6.0, seed + 11), wy = y + 8 * noise1(x / 8.0, seed + 12), slab = rnd(int(wx / 17), int(wy / 12), seed), crack = std::min(std::fmod(wx, 17.0), std::fmod(wy, 12.0));
+        double n = slab * .5 + rnd(x / 2, y / 2, seed + 2) * .14 + .32 - u * .35 + (edge < .06 ? -.5 : crack < 1.2 ? -.4 : crack < 2.6 ? .16 : 0);
+        u32 c = n < .2 ? ROCK.o : n < .5 ? ROCK.d : n < .85 ? ROCK.m : ROCK.l;
+        if (v > .55 && noise1(x / 7.0, seed + 5) > .5 && rnd(x / 2, y / 2, seed + 6) > .3) c = rnd(x / 3, y / 2, seed) > .5 ? LEAF[2] : LEAF[1];
+        g.set(x, y, c);
+        z.g.set(x, y, Relief::enc(4 + 24 * std::sqrt(std::min(1.0, edge)) + 7 * slab - (crack < 1.2 ? 4 : 0)));
+    }
+    for (int j = 0; j < mh; j++) for (int i = -mw / 2; i <= mw / 2; i++) {
+        double e = 1 - std::pow(std::fabs(i / (mw / 2.0)), 2.2) - std::pow(double(j) / mh, 2.4) + .16 * (noise1(i / 5.0 + j / 9.0, seed + 8) - .5);
+        if (e > 0) { g.set(cx + i, 195 - j, e < .10 ? 0xFF15131F : 0xFF08060E); z.g.set(cx + i, 195 - j, Relief::enc(e < .1 ? 8 : -12)); }
+    }
+    for (int i = -3; i <= 3; i++) { double x = cx + i * mw / 8.0; int h = int(mh * (.10 + .12 * rnd(i, seed, 4))), top = 196 - int(mh * std::pow(1 - std::pow(std::fabs(i / 4.0), 2.2), 1 / 2.4)); for (int j = 0; j < h; j++) rect(g, int(x - (h - j) * .3), top + j, int((h - j) * .6) + 1, 1, j < 2 ? ROCK.o : ROCK.m); }  // colmillos de piedra
+}
+
+static void forest(const std::string& d) {
+    {   // arboles lejanos contra el atardecer, sin iluminar
+        Image g(900, 270);
+        const std::vector<u32> sky = {0xFF1A1634, 0xFF2C1D48, 0xFF4A2A5C, 0xFF7A3A68, 0xFFB04E68, 0xFFDC7560, 0xFFF0A068};
+        for (int y = 0; y < 270; y++) for (int x = 0; x < 900; x++) g.set(x, y, ditherRamp(sky, y / 196.0 * 6.6 - 1.2 - 1.6 * noise1(x / 90.0, 3) + (x < 260 ? (260 - x) / 200.0 : 0), x, y));
+        static const u32 tone[3] = {0xFF6B3A66, 0xFF472A55, 0xFF2D1F42};
+        for (int k = 0; k < 3; k++) {
+            for (int x = 0; x < 900; x++) { int h = int(26 + 14 * k * .5 + 24 * noise1(x / 21.0, 60 + k) + 7 * noise1(x / 5.0, 64 + k)); for (int y = 200 - h; y < 270; y++) g.set(x, y, tone[k]); int c = int(26 - k * 4 + 34 * noise1(x / 27.0, 70 + k) + 8 * noise1(x / 6.0, 74 + k)); for (int y = 0; y < c; y++) g.set(x, y, tone[k]); }
+            for (int i = 0; i < 26 - k * 5; i++) {
+                int x = hashi(i, 80 + k) % 900, w = 3 + k * 3 + hashi(i, 84 + k) % 4; double lean = rnd(i, k, 88) * .16 - .08;
+                for (int y = 0; y < 200; y++) { int hw = w / 2 + int(3 * std::exp(-(200 - y) / 14.0)); rect(g, int(x + (200 - y) * lean) - hw, y, hw * 2 + 1, 1, tone[k]); }
+                for (int b = 0; b < 3; b++) { double y = 40 + rnd(i, b, 90 + k) * 90; stroke(g, {x + (200 - y) * lean, y}, {x + (200 - y) * lean + (b % 2 ? 1 : -1) * (12 + k * 6.0), y - 14 - k * 4}, .6 + k * .5, tone[k]); }
+            }
+        }
+        savePng(d + "/forest_far.png", g);
+    }
+    {   // el camino: de la salida al pueblo (derecha) a la guarida del lobo (izquierda)
+        Image g(1600, 270); Relief z(1600, 270);
+        cave(g, z, 96, 92, 118, 88, 74, 501);
+        static const int T[][2] = {{212, 26}, {268, 20}, {392, 30}, {436, 18}, {566, 24}, {600, 34}, {742, 22}, {930, 30}, {1072, 22}, {1110, 32}, {1262, 24}, {1300, 18}, {1446, 30}, {1580, 26}};
+        int n = 0;
+        for (auto& t : T) trunk(g, z, t[0], 196, t[1], 300 + n++ * 11);
+        for (int i = 0; i < 14; i++) { double x = T[i][0], y = 46 + hashi(i, 31) % 40; int s = i % 2 ? 1 : -1; limb(g, {x, y + 22}, {x + s * 34, y}, 5, BARK); limb(g, {x + s * 20, y + 8}, {x + s * 40, y + 14}, 3, BARK); }
+        for (int i = 0; i < 62; i++) { double x = i * 26 + rnd(i, 1, 33) * 14; if (x > 1490 && x < 1560) continue; foliage(g, x, 6 + rnd(i, 2, 33) * 14, 26, 15, 9, 13, 700 + i); }
+        for (int i = 0; i < 14; i++) foliage(g, T[i][0] + (i % 2 ? 36 : -36), 44 + hashi(i, 31) % 40, 20, 11, 8, 9, 900 + i);
+        // telaranas donde esperan las aranas
+        web(g, {1124, 96}, 58, 95, 185); web(g, {1252, 82}, 52, 200, 280); web(g, {452, 88}, 50, 80, 170); web(g, {556, 110}, 46, 190, 270);
+        // campamento
+        poly(g, {{756, 194}, {800, 138}, {846, 194}}, {0xFF4A3540, 0xFF84685F, 0xFFB89880, 0xFFDDC2A0}); for (int j = 0; j < 40; j++) rect(g, 800 - j * 14 / 40, 154 + j, j * 26 / 40 + 1, 1, 0xFF15131F);
+        for (int j = 138; j < 196; j++) { double t = (j - 138) / 56.0; for (int x = int(800 - 44 * t); x < 800 + 46 * t; x++) z.g.set(x, j, Relief::enc(6 + 10 * t)); }
+        limb(g, {801, 130}, {801, 140}, 2, LEATHER);
+        limb(g, {888, 190}, {930, 191}, 9, BARK); disc(g, 889, 190, 4, LEATHER.l); disc(g, 889, 190, 2, LEATHER.m); z.column(888, 185, 42, 11, 8, 4);
+        for (int i = 0; i < 6; i++) { disc(g, 852 + i * 5, 194, 3.2, ROCK.o); disc(g, 852 + i * 5, 193.6, 2.3, i % 2 ? ROCK.m : ROCK.l); }
+        limb(g, {856, 192}, {873, 186}, 3, LEATHER); limb(g, {874, 192}, {857, 186}, 3, LEATHER);
+        // cartel de la salida
+        rect(g, 1508, 160, 4, 36, LEATHER.o); rect(g, 1509, 160, 2, 36, LEATHER.m); z.column(1508, 160, 4, 36, 4, 2);
+        poly(g, {{1492, 158}, {1530, 158}, {1538, 164}, {1530, 170}, {1492, 170}}, LEATHER); z.box(1492, 158, 46, 12, 7);
+        art(g, 1497, 161, {"kkk.kkk.k.k.k..k", ".k..k.k.k.k.kk.k", ".k..k.k.kkk.k.kk", ".k..kkk.k.k.k..k"}, {{'k', BARK.o}});
+        // sotobosque
+        for (int i = 0; i < 60; i++) { int x = 190 + hashi(i, 41) % 1400; if (x > 740 && x < 950) continue; fern(g, x, 197, 13 + hashi(i, 42) % 16, i); }
+        for (int i = 0; i < 26; i++) { int x = 200 + hashi(i, 43) % 1290; if (x > 745 && x < 940) continue; foliage(g, x, 192, 17, 6, 8, 8, 1000 + i); }
+        for (int x : {238, 247, 498, 640, 1032, 1040, 1206, 1424}) glowcap(g, x, 196, 7 + x % 4);
+        for (int x : {40, 152, 172}) skull(g, z, x, 187, 1);
+        for (int x : {60, 134, 188, 210}) { limb(g, {double(x), 194}, {double(x + 13), 191}, 1.8, BONE); limb(g, {double(x + 5), 189}, {double(x + 12), 195}, 1.8, BONE); }
+        ground(g, 196, 0xFF453850, 0xFF584660, 0xFF261C33, 3);
+        for (int i = 0; i < 520; i++) { int x = hashi(i, 61) % 1600, h = 2 + hashi(i, 62) % 5; for (int j = 0; j < h; j++) g.set(x + (j > 2), 196 - j, i % 3 ? 0xFF2B4A48 : 0xFF4E7A58); }
+        savePng(d + "/forest.png", g); z.save(d, "forest");
+    }
+    for (bool den : {false, true}) {  // de cerca, para pelear
+        Image g(496, 270); Relief z(496, 270);
+        if (den) { cave(g, z, 248, 178, 176, 150, 118, 520);
+            for (int x : {70, 126, 344, 410}) { limb(g, {double(x), 193}, {double(x + 26), 187}, 3.4, BONE); limb(g, {double(x + 8), 184}, {double(x + 22), 195}, 3.4, BONE); } }
+        else { trunk(g, z, 188, 196, 30, 611, 90); trunk(g, z, 330, 196, 38, 623, 90); limb(g, {330, 92}, {282, 58}, 8, BARK); limb(g, {188, 80}, {232, 44}, 7, BARK); fern(g, 226, 198, 34, 3); fern(g, 286, 198, 40, 4); foliage(g, 256, 190, 30, 9, 12, 13, 62); glowcap(g, 214, 196, 14); glowcap(g, 226, 196, 10); }
+        trunk(g, z, 28, 196, 60, 631, 120); trunk(g, z, 470, 196, 64, 643, 120); trunk(g, z, 112, 196, 22, 655, 70); trunk(g, z, 408, 196, 24, 667, 70);
+        limb(g, {40, 84}, {104, 40}, 11, BARK); limb(g, {460, 96}, {392, 48}, 12, BARK);
+        for (int i = 0; i < 18; i++) foliage(g, i * 29 + 4, 6 + rnd(i, 4, 71) * 20, 36, 20, 11, 20, 1200 + i + den * 40);
+        for (int x : {62, 100, 150, 366, 402, 440}) fern(g, x, 199, 28 + hashi(x, 5) % 16, x);
+        for (int x : {70, 424}) foliage(g, x, 191, 26, 9, 11, 13, x);
+        for (int x : {140, 384}) glowcap(g, x, 197, 12);
+        for (int i = 0; i < 190; i++) { int x = hashi(i, 63) % 496, h = 3 + hashi(i, 64) % 8; for (int j = 0; j < h; j++) g.set(x + (j > 3) + (j > 6), 196 - j, i % 3 ? 0xFF2B4A48 : 0xFF4E7A58); }
+        if (den) { skull(g, z, 84, 180, 2); skull(g, z, 352, 180, 2); skull(g, z, 336, 188, 1); }
+        rect(g, 0, 197, 496, 73, 0xFF261C33);
+        const char* n = den ? "battle_den" : "battle_forest";
+        savePng(d + "/" + n + ".png", g); z.save(d, n);
+    }
+}
+
 static void extras(const std::string& d) {
     {   // iconos de 32x32: armas, corazon, moneda, estrella
         Image s(32 * 7, 32);
@@ -549,8 +684,10 @@ for (int i = 0; i < 4; i++) paste(s, weaponIcon(i), i * 32, 0);
 int main(int argc, char** argv) {
     std::string d = argc > 1 ? argv[1] : "assets";
     imagingStart();
-    if (!makeActors(d)) printf("ERROR al guardar personajes\n");
-    backgrounds(d); closeups(d); extras(d);
+    std::string only = argc > 2 ? argv[2] : "";  // make_sprites <carpeta> wolf: solo ese personaje; "fondos": solo escenarios
+    if (!only.empty() && only != "fondos") { bool ok = makeActors(d, only); imagingStop(); return !ok; }
+    if (only.empty() && !makeActors(d)) printf("ERROR al guardar personajes\n");
+    backgrounds(d); closeups(d); forest(d); extras(d);
     imagingStop();
     printf("Sprites guardados en %s\n", d.c_str());
 }

@@ -12,7 +12,7 @@ struct Input {
     std::string text;
 };
 
-enum class Scene { Title, Name, Intro, Town, Store, Dungeon, Battle, Egg, Lose, Win };
+enum class Scene { Title, Name, Intro, Town, Store, Dungeon, Battle, Egg, Lose, Win, Forest };
 
 class Game {
 public:
@@ -25,16 +25,16 @@ public:
 
 private:
     enum class Overlay { None, Pause, Save, Load };
-    enum class Phase { Menu, EnemyAttack, HeroAttack, Dodge, EnemyDies, Victory, HeroDies };
+    enum class Phase { Menu, HeroDrinks, EnemyAttack, EnemyCast, HeroAttack, Poison, EnemyDies, Victory, HeroDies };
     struct Particle { double x, y, vx, vy, g; int life; u32 color; };
     struct Popup { double x, y; std::string s; u32 color; int t; };
     struct Spot { double x; std::string label; int action; };
 
-    Image sky, hills, icons, logo;
-    Texture town, store, counter, dungeon, battleDungeon, battleThrone, shopkeeper;
-    Texture heroes[4], enemies[3];         // grandes: combate y tienda. Cada arma trae su armadura
-    Texture heroesSmall[4], enemiesSmall[2];  // chicos: caminando por el mundo
-    Floor street, crypt, boards, cryptNear, marbleNear;
+    Image sky, hills, forestFar, icons, logo;
+    Texture town, store, counter, dungeon, battleDungeon, battleThrone, shopkeeper, forest, battleForest, battleDen;
+    Texture heroes[4], enemies[ENEMIES.size()];         // grandes: combate y tienda. Cada arma trae su armadura
+    Texture heroesSmall[4], enemiesSmall[ENEMIES.size()];  // chicos: caminando por el mundo
+    Floor street, crypt, boards, cryptNear, marbleNear, woods, woodsNear;
     Renderer renderer;
     std::vector<Actor> cast;  // personajes de este cuadro, de atras hacia adelante
     std::string savePath;
@@ -54,12 +54,15 @@ private:
 
     double hx = 160, cam = 0, walkTo = -1;
     int walkAction = -1;
-    bool left = false, walking = false, introTown = false;
+    bool left = false, walking = false, introTown = false, woke = false;
 
     Fight fight;
     Round round;
     Phase phase = Phase::Menu;
     int pt = 0, hpShown = 100, enemyShown = 0, shake = 0, enemyId = 0;
+    int forestSpot = -1;      // pelea del bosque en curso (-1 = mazmorra o castillo)
+    bool rested = false;      // la fogata se usa una vez por viaje
+    int seen = 0;             // intenciones que el jugador ya vio explicadas
     std::vector<Particle> parts;
     std::vector<Popup> popups;
 
@@ -76,15 +79,22 @@ private:
     bool key(int k) const { return in->hit[k]; }
     bool accept() const { return key(VK_RETURN) || key(VK_SPACE) || key('E'); }
     bool over(int x, int y, int w, int h) const { return in->mx >= x && in->my >= y && in->mx < x + w && in->my < y + h; }
-    int menu(const std::vector<std::string>& o, int x, int y, int w, int h, int gap, bool vertical, bool enabled = true);
+    int menu(const std::vector<std::string>& o, int x, int y, int w, int h, int gap, bool vertical, bool enabled = true, int dim = 0);
     int row(const std::vector<std::string>& o, bool enabled = true) { return menu(o, 9, 249, 150, 17, 6, false, enabled); }
 
     void titleScene(); void nameScene(); void introScene(); void townScene(); void storeScene(); void dungeonScene();
-    void battleScene(); void eggScene(); void loseScene(); void winScene();
+    void battleScene(); void eggScene(); void loseScene(); void winScene(); void forestScene();
     void pauseOverlay(); void slotsOverlay();
 
-    int walk(double maxX, const std::vector<Spot>& spots);
+    int walk(double minX, double maxX, const std::vector<Spot>& spots);
     void setPhase(Phase p) { phase = p; pt = 0; sel = 0; }
+    void beginFight(int enemy, int spot) { enemyId = enemy; forestSpot = spot; go(Scene::Battle); }
+    void beginRound(Act a);
+    void enemyTurn();
+    void heroTurn();
+    void settle();
+    void endRound();
+    void battleInfo();
     void battleStage(int heroFrame, double heroX, int heroFlash, int enemyFrame, double enemyX, int enemyFlash);
     int upgraded = 0;  // cuadros que faltan del brillo al estrenar equipo
 
@@ -93,7 +103,9 @@ private:
     void fighter(const Texture& s, int frame, double x, bool flip, int flash = 0);
     void drawTown(double camX, int bottom);
     void drawInside(const Texture& wall, const Floor& floor, const Mood& m, double camX);
+    void drawForest(const Texture& wall, const Floor& floor, const Mood& m, double camX, int farOff);
     Mood dungeonMood(double camX) const;
+    Mood forestMood(double camX) const;
     void burst(double x, double y, u32 color, int n, double power);
     void drawParticles();
     void drawPopups();

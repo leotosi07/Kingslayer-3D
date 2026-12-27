@@ -153,6 +153,16 @@ void Floor::bake(Ground g, int world, float zoom) {
                 s.h = 2.6f * smooth(0, 2.5f, e) + weave * .9f;
                 s.rough = gold || motif ? .5f : .95f;
             }
+        } else if (g == Ground::Forest) {  // tierra pisada, pasto a los costados, hojas caidas y charcos
+            float path = smooth(.30f, .52f, 1 - std::fabs(v / 78 - .52f) + (fbm(u * .02f, v * .03f, 3, 33) - .5f) * .7f), puddle = smooth(.60f, .66f, fbm(u * .011f + 30, v * .024f, 3, 62)) * path;
+            float blade = noise2(u * 1.1f, v * .45f, 35), pebble = smooth(.72f, .80f, noise2(u * .33f, v * .33f, 36));
+            s.h = (n * 2.6f + fine * .9f + pebble * 1.6f + (1 - path) * blade * 2.6f) * (1 - puddle);
+            s.c = mix(mix({.028f, .06f, .035f}, {.075f, .13f, .055f}, blade), mix({.075f, .045f, .045f}, {.17f, .11f, .09f}, n), path) * (.65f + fine * .6f);
+            if (pebble > .5f) s.c = mix(s.c, {.17f, .15f, .19f}, path * .7f);
+            float leaf = hash2(int(std::floor(u / 5 + n * 3)), int(std::floor(v / 3.2f + n * 3)), 37);
+            if (leaf > .93f) { s.c = leaf > .975f ? Vec{.34f, .13f, .035f} : Vec{.24f, .085f, .04f}; s.h += .8f; }
+            s.c = s.c * (1 - puddle * .7f);
+            s.rough = std::max(.07f, .86f - fine * .15f - puddle * .78f);
         } else {
             int row = int(std::floor(v / 17));
             float fv = v / 17 - row, d = std::min(fv, 1 - fv) * 17, L = 130, off = hash2(row, 4, 2) * L;

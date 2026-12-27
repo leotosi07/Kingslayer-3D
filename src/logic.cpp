@@ -4,49 +4,141 @@
 #include <fstream>
 #include <sstream>
 
-Fight startFight(int enemy) { return {enemy, ENEMIES[enemy].hp, false}; }
+// ------------------------------------------------------------ niveles
+int xpFor(int level) { return 6 * level * (level - 1); }  // 12, 36, 72, 120...
+bool canLevelUp(const State& s) { return s.level() < MAX_LEVEL && s.xp >= xpFor(s.level() + 1); }
+void levelUp(State& s, Upgrade u) {
+    if (u == Upgrade::Strength) s.strength++;
+    if (u == Upgrade::Vitality) { s.vitality++; s.hp += 25; }
+    if (u == Upgrade::Focus) s.focus++;
+}
 
-Round attack(State& s, Fight& f, Rng& r) {
+// ------------------------------------------------------------ combate
+static Intent nextIntent(const Fight& f, Rng& r) {
+    auto odds = ENEMIES[f.enemy].odds;
+    // No repite golpe fuerte, guardia ni aullido, y deja de aullar con la furia al maximo.
+    if (f.intent == Intent::Heavy || f.intent == Intent::Guard || f.intent == Intent::Howl) odds[int(f.intent)] = 0;
+    if (f.rage >= 2) odds[int(Intent::Howl)] = 0;
+    int total = 0;
+    for (int o : odds) total += o;
+    int pick = r.below(total);
+    for (int i = 0; i < int(odds.size()); i++) if ((pick -= odds[i]) < 0) return Intent(i);
+    return Intent::Strike;
+}
+
+Fight startFight(const State& s, int enemy, Rng& r) {
+    Fight f;
+    f.enemy = enemy;
+    f.enemyHp = ENEMIES[enemy].hp;
+    f.energy = std::min(s.maxEnergy(), 2 + s.focus);
+    f.intent = nextIntent(f, r);
+    if (f.intent == Intent::Heavy) f.intent = Intent::Strike;  // el primer turno no castiga a quien recien aprende
+    return f;
+}
+
+bool isAttack(Intent i) { return i != Intent::Guard && i != Intent::Howl; }
+static double intentScale(Intent i) {
+    switch (i) {
+    case Intent::Strike: return 1;
+    case Intent::Heavy: return 2.1;
+    case Intent::Venom: return .6;
+    case Intent::Steal: return .5;
+    default: return 0;
+    }
+}
+int intentDamage(const Fight& f) { return int(ENEMIES[f.enemy].damage * intentScale(f.intent) * (1 + f.rage * .25) + .5); }
+int energyCost(Act a) { return a == Act::Dodge ? 1 : a == Act::Skill ? 2 : 0; }
+bool canUse(const State& s, const Fight& f, Act a) { return a == Act::Potion ? s.potions > 0 && s.hp < s.maxHp() : f.energy >= energyCost(a); }
+
+static int heal(State& s, int amount) {  // nunca baja la vida de quien ya tenia de mas (partidas viejas)
+    int got = std::clamp(s.maxHp() - s.hp, 0, amount);
+    s.hp += got;
+    return got;
+}
+
+Round playRound(State& s, Fight& f, Act a, Rng& r) {
     Round o;
-    // 80% de recibir el golpe; con menos de 20 de vida, siempre.
-    o.playerHit = r.unit() > .2 || s.hp < 20;
-    if (o.playerHit) {
-        o.damageTaken = std::max(0, ENEMIES[f.enemy].level * 5 - r.below(s.xp));
-        s.hp -= o.damageTaken;
-    }
-    o.damageDealt = WEAPONS[s.weapon].power + r.below(s.xp) + 1;
-    o.wasCounter = f.counter;
-    if (f.counter) o.damageDealt = o.damageDealt * 3 / 2;
-    f.counter = false;
+    o.act = a;
+    o.intent = f.intent;
+    f.energy -= energyCost(a);
+    if (a == Act::Potion) { s.potions--; o.healed = heal(s, s.maxHp() / 2); }
+    const bool skill = a == Act::Skill;
+    o.enemyActs = !(skill && s.weapon == 0);
 
-    if (s.hp <= 0) {  // si caen los dos a la vez, pierde el jugador (igual que el original)
-        o.damageDealt = 0;
-        o.outcome = Outcome::PlayerDead;
-        return o;
+    // --- el enemigo cumple lo que anuncio
+    if (o.enemyActs && isAttack(f.intent)) {
+        o.dodged = a == Act::Dodge;
+        o.blocked = a == Act::Block;
+        // 20% de fallar un golpe normal; con menos de 20 de vida, nunca falla (igual que el original).
+        bool miss = f.intent == Intent::Strike && r.unit() <= .2 && s.hp >= 20;
+        o.playerHit = !o.dodged && !miss;
+        if (o.playerHit) {
+            double d = intentDamage(f) * (.85 + r.unit() * .3) * (o.blocked ? .3 : 1);
+            o.damageTaken = std::max(1, int(d + .5));
+            s.hp -= o.damageTaken;
+            if (!o.blocked && f.intent == Intent::Venom) { o.poisoned = true; f.poison = 3; f.poisonPower = std::max(2, ENEMIES[f.enemy].damage * 35 / 100); }
+            if (!o.blocked && f.intent == Intent::Steal) { o.goldLost = std::min(s.gold, 8 + r.below(5)); s.gold -= o.goldLost; f.stolen += o.goldLost; }
+        }
+        if (o.dodged) f.counter = true;
+    } else if (o.enemyActs && f.intent == Intent::Howl) f.rage++;
+    if (s.hp <= 0) { o.outcome = Outcome::PlayerDead; return o; }  // si cae, su golpe no llega a contar
+
+    // --- responde el jugador
+    if (a == Act::Attack || skill) {
+        double power = WEAPONS[s.weapon].power * (1 + s.strength * .15);
+        double d = power * (.95 + r.unit() * .3) + 1;
+        if (skill) d *= s.weapon == 0 ? 1.1 : s.weapon == 1 ? 1.3 : 2;
+        o.wasCounter = f.counter;
+        if (f.counter) d *= 1.5;
+        f.counter = false;
+        if (o.enemyActs && f.intent == Intent::Guard && !(skill && s.weapon == 2)) d *= .35;
+        o.damageDealt = std::max(1, int(d + .5));
+        f.enemyHp -= o.damageDealt;
+        if (skill && s.weapon == 1) { f.enemyPoison = 3; f.enemyPoisonPower = std::max(2, int(power * .4)); }
+        if (skill && s.weapon == 3) o.healed = heal(s, o.damageDealt / 4);
     }
-    f.enemyHp -= o.damageDealt;
-    if (f.enemyHp <= 0) o.outcome = f.enemy == KING_ID ? Outcome::KingDead : Outcome::EnemyDead;
+    if (a == Act::Attack || a == Act::Block) f.energy = std::min(s.maxEnergy(), f.energy + 1);
+
+    // --- venenos: el del jugador nunca lo mata
+    if (f.enemyHp > 0 && f.enemyPoison > 0) { f.enemyPoison--; o.poisonDealt = f.enemyPoisonPower; f.enemyHp -= o.poisonDealt; }
+    if (f.enemyHp <= 0) { o.outcome = f.enemy == KING_ID ? Outcome::KingDead : Outcome::EnemyDead; return o; }
+    if (f.poison > 0 && !o.poisoned) { f.poison--; o.poisonTaken = std::min(s.hp - 1, f.poisonPower); s.hp -= o.poisonTaken; }
+
+    // --- proxima intencion; el jefe del bosque se enfurece a mitad de la pelea
+    f.intent = nextIntent(f, r);
+    if (f.enemy == GREAT_WOLF_ID && !f.halfway && f.enemyHp < ENEMIES[f.enemy].hp / 2) { f.halfway = true; f.intent = Intent::Howl; }
     return o;
 }
 
-void dodge(Fight& f) { f.counter = true; }
-
-int goldReward(int enemy) { return int(ENEMIES[enemy].level * 6.7); }
-
-void collectReward(State& s, int enemy) {
-    s.gold += goldReward(enemy);
-    s.xp += ENEMIES[enemy].level;
+void collectReward(State& s, const Fight& f) {
+    s.gold += ENEMIES[f.enemy].gold + f.stolen;
+    s.xp += ENEMIES[f.enemy].xp;
 }
+void defeat(State& s) { s.hp = s.maxHp() / 2; s.gold -= s.gold / 2; }
 
+// ------------------------------------------------------------ tienda y minijuego
 Buy buyHp(State& s) {
+    if (s.hp >= s.maxHp()) return Buy::Max;
     if (s.gold < 10) return Buy::NoGold;
     s.gold -= 10;
-    s.hp += 10;
+    heal(s, 25);
     return Buy::Ok;
 }
-
+Buy buyPotion(State& s) {
+    if (s.potions >= MAX_POTIONS) return Buy::Max;
+    if (s.gold < POTION_COST) return Buy::NoGold;
+    s.gold -= POTION_COST;
+    s.potions++;
+    return Buy::Ok;
+}
+bool drinkPotion(State& s) {
+    if (s.potions <= 0 || s.hp >= s.maxHp()) return false;
+    s.potions--;
+    heal(s, s.maxHp() / 2);
+    return true;
+}
 Buy buyWeapon(State& s) {
-    if (s.weapon + 1 >= int(WEAPONS.size())) return Buy::MaxWeapon;
+    if (s.weapon + 1 >= int(WEAPONS.size())) return Buy::Max;
     int cost = WEAPONS[s.weapon + 1].cost;
     if (s.gold < cost) return Buy::NoGold;
     s.gold -= cost;
@@ -72,7 +164,8 @@ bool applyPick(State& s, const std::array<int, 10>& nums, int guess) {
     return win;
 }
 
-// Una partida por linea: xp hp gold weapon|fecha|nombre. Las lineas danadas se ignoran.
+// Una partida por linea: xp hp gold weapon strength vitality focus potions forest|fecha|nombre.
+// Las de la version 0.1 solo traen los cuatro primeros numeros; las lineas danadas se ignoran.
 std::vector<Save> readSaves(const std::string& path) {
     std::vector<Save> out;
     std::ifstream in(path);
@@ -85,6 +178,14 @@ std::vector<Save> readSaves(const std::string& path) {
         if (!(nums >> s.state.xp >> s.state.hp >> s.state.gold >> s.state.weapon)) continue;
         if (s.state.xp < 0 || s.state.hp <= 0 || s.state.gold < 0 || s.state.weapon < 0 ||
             s.state.weapon >= int(WEAPONS.size())) continue;
+        State& t = s.state;
+        int x[5];
+        if (nums >> x[0] >> x[1] >> x[2] >> x[3] >> x[4]) {
+            bool ok = x[4] >= 0 && x[4] < 1 << FOREST.size() && x[3] <= MAX_POTIONS && x[0] + x[1] + x[2] < MAX_LEVEL;
+            for (int i = 0; i < 4; i++) ok &= x[i] >= 0 && x[i] <= MAX_LEVEL;
+            if (!ok) continue;
+            t.strength = x[0]; t.vitality = x[1]; t.focus = x[2]; t.potions = x[3]; t.forest = x[4];
+        }
         s.when = line.substr(a + 1, b - a - 1);
         s.state.name = line.substr(b + 1);
         out.push_back(s);
@@ -98,7 +199,8 @@ bool writeSaves(const std::string& path, const std::vector<Save>& saves) {
     {
         std::ofstream o(tmp, std::ios::trunc);
         for (auto& s : saves)
-            o << s.state.xp << ' ' << s.state.hp << ' ' << s.state.gold << ' ' << s.state.weapon << '|' << s.when << '|' << s.state.name << '\n';
+            o << s.state.xp << ' ' << s.state.hp << ' ' << s.state.gold << ' ' << s.state.weapon << ' ' << s.state.strength << ' ' << s.state.vitality
+              << ' ' << s.state.focus << ' ' << s.state.potions << ' ' << s.state.forest << '|' << s.when << '|' << s.state.name << '\n';
         o.flush();
         if (!o) return false;
     }

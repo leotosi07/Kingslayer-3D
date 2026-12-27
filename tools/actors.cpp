@@ -27,11 +27,12 @@ struct Frame {
     V dir(V q) const { return x * q.x + y * q.y + z * q.z; }
     Frame at(V q) const { Frame f = *this; f.o = out(q); return f; }
     Frame pitch(float deg) const { float c = std::cos(deg * RAD), s = std::sin(deg * RAD); Frame f = *this; f.x = x * c - y * s; f.y = x * s + y * c; return f; }  // + = hacia adelante
+    Frame roll(float deg) const { float c = std::cos(deg * RAD), s = std::sin(deg * RAD); Frame f = *this; f.y = y * c + z * s; f.z = z * c - y * s; return f; }  // + = se acuesta hacia el jugador
     Frame yaw(float deg) const { float c = std::cos(deg * RAD), s = std::sin(deg * RAD); Frame f = *this; f.x = x * c + z * s; f.z = z * c - x * s; return f; }
 };
 
 // ------------------------------------------------------------ materiales
-enum Mat { SKIN, HAIR, BEARD, CLOTH, PANTS, RED, WINE, GREEN, APRON, LEATHER, BOOT, STEEL, DSTEEL, GOLD, CHAIN, BONE, RUST, WOOD, FUR, DARK, GEM, WHITE, PLUME, RAG, MATS };
+enum Mat { SKIN, HAIR, BEARD, CLOTH, PANTS, RED, WINE, GREEN, APRON, LEATHER, BOOT, STEEL, DSTEEL, GOLD, CHAIN, BONE, RUST, WOOD, FUR, DARK, GEM, WHITE, PLUME, RAG, GSKIN, PELT, PELTD, SHELL, SHELLD, EYE, MATS };
 struct MatDef { u32 c; float rough, metal, sss, emis; };
 static const MatDef DEF[MATS] = {
     {0xF0B088, .48f, 0, 1, 0}, {0x8A4F2A, .5f, 0, .3f, 0}, {0xC4C6D2, .7f, 0, .4f, 0}, {0x3C6CC8, .85f, 0, .25f, 0},
@@ -39,11 +40,12 @@ static const MatDef DEF[MATS] = {
     {0xE0D3B2, .9f, 0, .3f, 0}, {0x92592F, .58f, 0, 0, 0}, {0x5E3A24, .5f, 0, 0, 0}, {0x97A5BF, .26f, 1, 0, 0},
     {0x565A78, .34f, .9f, 0, 0}, {0xE9B044, .22f, 1, 0, 0}, {0x7F8AA0, .42f, .85f, 0, 0}, {0xDCCFAE, .52f, 0, .6f, 0},
     {0x9A6242, .68f, .4f, 0, 0}, {0x7A4A2A, .62f, 0, 0, 0}, {0xF2EEE6, .9f, 0, .5f, 0}, {0x1C1626, .8f, 0, 0, 0},
-    {0xFF4A38, .15f, 0, 0, .9f}, {0xF6F2EA, .4f, 0, .3f, 0}, {0xD8343C, .8f, 0, .5f, 0}, {0x5A4660, .92f, 0, .25f, 0}};
+    {0xFF4A38, .15f, 0, 0, .9f}, {0xF6F2EA, .4f, 0, .3f, 0}, {0xD8343C, .8f, 0, .5f, 0}, {0x5A4660, .92f, 0, .25f, 0},
+    {0x7FA24A, .5f, 0, .9f, 0}, {0x8C8698, .8f, 0, .3f, 0}, {0x4A4560, .8f, 0, .25f, 0}, {0x5B3F66, .3f, .1f, .15f, 0}, {0x2E2238, .28f, .1f, .1f, 0}, {0xFFD34A, .2f, 0, 0, 1}};
 
 // ------------------------------------------------------------ formas (distancia con signo)
 enum Shape { CONE, ELL, BOX, RING, CUP, CAPE, BLADE, AXE, SHIELD };
-enum Paint { PLAIN, FACE, SKULL, HELM, CROSS, STUDS, SURCOAT, TRIM, HEM, BANDS, ROYAL, WOVEN };
+enum Paint { PLAIN, FACE, SKULL, HELM, CROSS, STUDS, SURCOAT, TRIM, HEM, BANDS, ROYAL, WOVEN, BELLY, MARK, LEGS };
 struct Part {
     Shape s; Frame f; V a, b; float r1 = 0, r2 = 0; Mat m = SKIN; int id = 0; float k = 0; Paint p = PLAIN;
     V c; float R = 0;  // esfera que lo contiene
@@ -160,7 +162,7 @@ struct Model {
 };
 
 // ------------------------------------------------------------ poses
-enum Kind { HERO, SKELETON, SOLDIER, KING, SHOPKEEPER };
+enum Kind { HERO, SKELETON, SOLDIER, KING, SHOPKEEPER, GOBLIN, SPIDER, WOLF, GREAT_WOLF };
 struct Pose {
     float lt = 20, ls = -4, rt = -17, rs = -30;        // piernas izquierda (lejos) y derecha (cerca): muslo, pantorrilla
     float ru = -4, rf = 58, ra = 20, w = 122, wz = 4;   // brazo derecho con arma, apertura, angulo del arma
@@ -207,9 +209,9 @@ static void weapon(Model& m, int w, V hand, V dir, V flat) {
 static float weaponReach(int w) { static const float r[6] = {49, 28, 41, 54, 46, 64}; return r[w]; }
 
 static Grip build(Model& m, Kind k, int tier, const Pose& p, bool armed = true) {
-    const bool hero = k == HERO, skel = k == SKELETON, sold = k == SOLDIER, king = k == KING, shop = k == SHOPKEEPER;
+    const bool hero = k == HERO, skel = k == SKELETON, sold = k == SOLDIER, king = k == KING, shop = k == SHOPKEEPER, gob = k == GOBLIN;
     const bool plate = (hero && tier == 3) || sold || king, mail = hero && tier == 2, hide = hero && tier == 1;
-    const Mat metal = king ? DSTEEL : STEEL;
+    const Mat metal = king ? DSTEEL : STEEL, SKIN = gob ? GSKIN : ::SKIN;
     const float T = 17, S = 16, U = 13.5f, F = 13;
 
     // Cadera a la altura que deja apoyado el pie mas bajo.
@@ -235,7 +237,7 @@ static Grip build(Model& m, Kind k, int tier, const Pose& p, bool armed = true) 
             m.cone(a0 - toe * 1.5f, a0 + toe * 6.5f + V{0, -1.6f, 0}, 1.7f, 1.2f, BONE, 1);
             continue;
         }
-        Mat thigh = plate ? metal : mail ? CHAIN : shop ? PANTS : PANTS, shin = plate || mail ? metal : hide || shop || hero ? BOOT : metal;
+        Mat thigh = plate ? metal : mail ? CHAIN : gob ? SKIN : PANTS, shin = plate || mail ? metal : gob ? SKIN : hide || shop || hero ? BOOT : metal;
         m.cone(h0, k0, 5.4f, 4.1f, thigh, 1.5f, plate ? TRIM : PLAIN);
         m.next();
         m.cone(lerp(k0, a0, .22f), a0, 4.3f, 3.2f, shin, 1.5f, king || (hero && tier == 3) ? TRIM : PLAIN);
@@ -246,7 +248,7 @@ static Grip build(Model& m, Kind k, int tier, const Pose& p, bool armed = true) 
     }
     // --- faldon: acompana a cada pierna
     if (!skel) {
-        Mat sk = hero ? (mail ? CHAIN : CLOTH) : sold ? RED : king ? WINE : GREEN;
+        Mat sk = hero ? (mail ? CHAIN : CLOTH) : sold ? RED : king ? WINE : gob ? RAG : GREEN;
         float lenK = shop ? 1.15f : king ? 1.f : hero && tier == 3 ? .95f : .72f;
         m.next();
         for (int s = -1; s <= 1; s += 2) {
@@ -268,8 +270,8 @@ static Grip build(Model& m, Kind k, int tier, const Pose& p, bool armed = true) 
         m.next(); m.cone(B({7, 11, 0}), B({5.8f, 23, 0}), 1.1f, 1.4f, BONE); 
         m.next(); m.cone(B({3.5f, 24.5f, -9}), B({3.5f, 24.5f, 9}), 1.2f, 1.2f, BONE); m.ell(torso.at({-3.5f, 21, 5}), {1, 4, 3}, BONE); m.ell(torso.at({-3.5f, 21, -5}), {1, 4, 3}, BONE);
     } else {
-        Mat top = hero ? (tier == 3 ? CLOTH : mail ? STEEL : hide ? LEATHER : CLOTH) : sold ? RED : king ? DSTEEL : GREEN;
-        Paint pt = hero ? (tier == 3 ? SURCOAT : hide ? STUDS : mail ? STUDS : WOVEN) : sold ? CROSS : king ? ROYAL : PLAIN;
+        Mat top = hero ? (tier == 3 ? CLOTH : mail ? STEEL : hide ? LEATHER : CLOTH) : sold ? RED : king ? DSTEEL : gob ? LEATHER : GREEN;
+        Paint pt = hero ? (tier == 3 ? SURCOAT : hide ? STUDS : mail ? STUDS : WOVEN) : sold ? CROSS : king ? ROYAL : gob ? STUDS : PLAIN;
         float fat = shop ? 1.28f : king || sold ? 1.06f : 1;
         m.ell(torso.at({0, 7, 0}), {6 * fat, 8.5f, 7 * fat}, top, 0, pt);
         m.ell(torso.at({.4f, 17.5f, 0}), {7 * fat, 9.5f, 9.4f * std::min(1.12f, fat)}, top, 5, pt);
@@ -306,6 +308,12 @@ static Grip build(Model& m, Kind k, int tier, const Pose& p, bool armed = true) 
             m.next(); m.ell(hd.at({0, 1, 0}), {7.9f, 8.3f, 7.1f}, SKIN, 0, FACE); m.ell(hd.at({1.6f, -3.8f, 0}), {5.9f, 4.6f, 5.3f}, SKIN, 2.5f, FACE);
             m.ell(hd.at({8, -1, 0}), {1.8f, 1.7f, 1.4f}, SKIN, 1.2f);
             for (int s = -1; s <= 1; s += 2) m.ell(hd.at({-.6f, -.2f, 7 * float(s)}), {1.8f, 2.4f, 1}, SKIN, .5f);
+            if (gob) {  // orejas largas, nariz ganchuda, colmillos y gorro de cuero
+                for (int s = -1; s <= 1; s += 2) m.cone(hd.out({-1, .5f, 6.4f * s}), hd.out({-6, 5.5f, 17.f * s}), 3.2f, .5f, SKIN, 1.5f);
+                m.cone(hd.out({7, 0, 0}), hd.out({13.5f, -3.4f, 0}), 2.3f, 1.2f, SKIN, 1.5f);
+                m.next(); for (int s = -1; s <= 1; s += 2) m.cone(hd.out({7, -6.2f, 2.6f * s}), hd.out({8, -3.2f, 2.9f * s}), .9f, .3f, BONE);
+                m.next(); m.cup(hd.at({-1.4f, 2.6f, 0}).pitch(-14), {9.3f, 8.4f, 8.2f}, 1.2f, LEATHER, STUDS); m.ring(hd.at({-1.2f, 4, 0}).pitch(-14), 9, 8, .8f, BOOT, 1.2f);
+            }
         }
         if (hero && tier < 2) {
             m.next(); m.cup(hd.at({-1.2f, 2.2f, 0}).pitch(-16), {9, 9, 8.3f}, -.6f, HAIR);
@@ -357,7 +365,7 @@ static Grip build(Model& m, Kind k, int tier, const Pose& p, bool armed = true) 
             m.next(); m.ell(Frame{h0}, {2.7f, 2.4f, 2.6f}, BONE, 0); m.cone(h0, h0 + fdir * 3.2f, 1.6f, 1.1f, BONE, 1);
             if (right) { m.next(); m.cup(Frame{s0 + V{0, -1, 1}}, {5.6f, 5.4f, 5.4f}, .4f, RUST); }
         } else {
-            Mat upM = plate ? metal : mail ? CHAIN : shop ? GREEN : CLOTH, foM = plate || mail ? metal : shop ? SKIN : hide ? LEATHER : SKIN, haM = plate || mail ? metal : hide ? BOOT : SKIN;
+            Mat upM = plate ? metal : mail ? CHAIN : gob ? SKIN : shop ? GREEN : CLOTH, foM = plate || mail ? metal : shop || gob ? SKIN : hide ? LEATHER : SKIN, haM = plate || mail ? metal : hide ? BOOT : SKIN;
             m.cone(s0, e0, 4.6f, 3.6f, upM, 1.5f); m.cone(e0, lerp(e0, h0, .3f), 3.6f, 3.4f, upM, 1.5f);
             m.next(); m.cone(lerp(e0, h0, .25f), lerp(e0, h0, .95f), 3.4f, 2.7f, foM, 1, king || (hero && tier == 3) ? TRIM : PLAIN);
             if (hero && tier < 2) m.cone(lerp(e0, h0, .45f), lerp(e0, h0, .82f), 3.4f, 3.1f, tier ? BOOT : LEATHER, 0, BANDS);
@@ -374,8 +382,8 @@ static Grip build(Model& m, Kind k, int tier, const Pose& p, bool armed = true) 
         }
         if (right) {
             V d = unit(torso.dir({0, 0, 0}) + hip.dir(swing(p.w, p.wz)));
-            g = {h0 + fdir, d, weaponReach(king ? 5 : skel ? 4 : sold ? 3 : tier)};
-            if (armed && !shop) weapon(m, king ? 5 : skel ? 4 : sold ? 3 : tier, g.hand, d, hip.dir({.25f, 0, 1}));
+            g = {h0 + fdir, d, weaponReach(king ? 5 : skel || gob ? 4 : sold ? 3 : tier)};
+            if (armed && !shop) weapon(m, king ? 5 : skel || gob ? 4 : sold ? 3 : tier, g.hand, d, hip.dir({.25f, 0, 1}));
         } else if (sold) {
             Frame f = torso; f.o = h0 + V{3.6f, 0, -1}; f = f.pitch(-p.lean).yaw(-14);
             m.next(); m.add({SHIELD, f, {11, 18, 0}, {}, 0, 0, STEEL, 0, 0, CROSS, {}, 0});
@@ -403,6 +411,7 @@ static Look paint(const Model& m, int who, V p, Kind kind) {
     case RUST: { float r = fbm(p.x * .5f, p.y * .5f + p.z, 3, 77); o.c = r > .56f ? rgb(0x8E93A0) : r < .4f ? rgb(0x7A4630) : o.c; break; }
     case WOOD: o.c = o.c * (.85f + .3f * noise2(along * .25f + q.y * .2f, q.z * 2 + q.x * 2, 9)); break;
     case RAG: o.c = o.c * (.75f + n * .5f); break;
+    case PELT: case PELTD: { float f = noise2(p.x * .28f + p.y * .5f, p.y * .9f - p.x * .35f + p.z * .6f, 21), g = std::sin(p.x * .9f + p.y * 1.7f + f * 9); o.c = o.c * (.74f + f * .4f + (g > .6f ? .14f : g < -.7f ? -.14f : 0)); break; }
     default: o.c = o.c * (.92f + n * .16f);
     }
     switch (t.p) {
@@ -412,10 +421,11 @@ static Look paint(const Model& m, int who, V p, Kind kind) {
         if (h.x > 2) {
             if (z > 1.6f && z < 5 && h.y > -2.1f && h.y < 1.3f) {
                 if (kind == KING) use(z > 2 && z < 4.3f && h.y > -1.5f && h.y < .7f ? GEM : DARK);
+                else if (kind == GOBLIN) use(z > 2.6f && z < 4.f && h.y > -1.4f && h.y < .6f ? DARK : EYE);
                 else { use(WHITE); if (z > 2 && z < 4) o.c = kind == SHOPKEEPER ? rgb(0x4A2C1C) : rgb(0x1E3F86); if (h.y > .6f) o.c = rgb(0x3A1E18); }
             }
             float br = kind == KING ? 1.6f + (3 - z) * -.35f : 2.1f;
-            if (z > 1.2f && z < 5.4f && h.y > br && h.y < br + 1.5f) use(kind == KING ? BEARD : HAIR);
+            if (z > 1.2f && z < 5.4f && h.y > br && h.y < br + 1.5f) use(kind == KING ? BEARD : kind == GOBLIN ? DARK : HAIR);
             if (z < 2.1f && h.y > -6.4f && h.y < -5.3f) o.c = rgb(0x9A3F36);
             if (z > 3.2f && z < 5.6f && h.y > -4.4f && h.y < -2.2f) o.c = o.c * .97f + V{8, -8, -6};
         }
@@ -461,6 +471,13 @@ static Look paint(const Model& m, int who, V p, Kind kind) {
         else if (along > len(t.b - t.a) + t.r2 * .45f) use(GOLD);
         break;
     }
+    case BELLY: if (q.y < -t.a.y * .30f + (n - .5f) * 5) o.c = o.c * 1.32f + V{10, 6, 0}; else if (q.y > t.a.y * .45f + (n - .5f) * 6) o.c = o.c * .72f; break;
+    case MARK: {  // lomo de la arana: rayas y puntos violetas
+        float u = q.x / t.a.x, v = q.y / t.a.y, z = std::sin(u * 7.5f + v * v * 3);
+        if (v > -.35f && z > .62f) { o.c = rgb(0xC24A9A); } else if (v < -.2f) o.c = o.c * .7f;
+        break;
+    }
+    case LEGS: if (std::fmod(along + 40, 9.f) < 3) o.c = rgb(0x9A6BA8); break;
     case BANDS: if (std::fmod(along + 30, 3.f) < .9f) o.c = o.c * .68f; break;
     case WOVEN: if (std::fmod(q.y + q.z * .5f + 60, 3.f) < .8f) o.c = o.c * .9f; break;
     default: break;
@@ -549,7 +566,7 @@ static void trail(Sheet& out, int ox, int oy, const Cell& cell, float size, Kind
         auto px = [&](V v) { return V{cell.ax + v.x * size / cell.unit, cell.ay - v.y * size / cell.unit, 0}; };
         tip.push_back(px(t)); mid.push_back(px(c));
     }
-    V edge = rgb(0xFFFFFF), body = k == KING ? rgb(0xFF7A66) : k == SKELETON ? rgb(0xE8D9B0) : rgb(0xA9DCFF);
+    V edge = rgb(0xFFFFFF), body = k == GOBLIN ? rgb(0xCFE89A) : k == KING ? rgb(0xFF7A66) : k == SKELETON ? rgb(0xE8D9B0) : rgb(0xA9DCFF);
     for (int i = 0; i < N; i++) for (int q = 0; q <= 60; q++) for (int s = 0; s < 6; s++) {
         float u = q / 60.f, f = (i + s / 6.f) / N;
         V p = lerp(lerp(tip[i], tip[i + 1], s / 6.f), lerp(mid[i], mid[i + 1], s / 6.f), u);
@@ -588,9 +605,176 @@ static bool write(const std::string& dir, const std::string& n, const Sheet& s) 
     return savePng(dir + "/" + n + ".png", s.c) && savePng(m + "_n.png", s.n) && savePng(m + "_m.png", s.m) && savePng(m + "_l.png", s.l);
 }
 
-// Hoja grande: 6 columnas. idle 0-5, ataque 6-12, herido 13-14, esquivar 15-17, muerte 18-22.
+// ------------------------------------------------------------ bestias
+struct Beast {
+    float x = 0, lift = 0, body = 0, roll = 0;      // avance, altura extra, inclinacion (+ = hocico abajo), giro para caer
+    float neck = 38, head = 8, jaw = 4;              // angulo del cuello sobre el horizonte, cabeza hacia abajo, boca abierta
+    float leg[4] = {0, 0, 0, 0};                     // delanteras (lejos, cerca) y traseras: balanceo
+    float fold = 0, tail = -30, sway = 0;            // patas encogidas, cola
+};
+static Beast mixBeast(const Beast& a, const Beast& b, float t) {
+    Beast o;
+    const float *p = &a.x, *q = &b.x;
+    float* r = &o.x;
+    for (size_t i = 0; i < sizeof(Beast) / sizeof(float); i++) r[i] = p[i] + (q[i] - p[i]) * t;
+    return o;
+}
+
+static void wolf(Model& m, bool great, const Beast& p) {
+    const Mat fur = great ? PELTD : PELT, dark = great ? DARK : PELTD;
+    struct Leg { V top, a, b, paw; bool front; int s; } legs[4];
+    Frame tilt = Frame{}.roll(p.roll).pitch(p.body);
+    float low = 0;
+    for (int i = 0; i < 4; i++) {
+        Leg& l = legs[i];
+        l.front = i < 2; l.s = i % 2 ? 1 : -1;
+        float g = p.leg[i], f = p.fold;
+        if (l.front) { l.top = {12, -3, 6.2f * l.s}; l.a = l.top + swing(g - 8 - f * .9f) * 13; l.b = l.a + swing(g + 6 + f * 1.1f) * 12; l.paw = l.b + swing(g + 14 + f * .4f) * 5; }
+        else { l.top = {-15, -1, 5.8f * l.s}; l.a = l.top + swing(g + 30 + f * .8f) * 13; l.b = l.a + swing(g - 42 - f * .9f) * 12; l.paw = l.b + swing(g + 8 + f * .3f) * 8; }
+        low = std::min(low, tilt.dir(l.paw).y);
+    }
+    Frame b = tilt;
+    b.o = {p.x, std::max(10.f, 2.2f - low) + p.lift, 0};
+    auto B = [&](V q) { return b.out(q); };
+    for (auto& l : legs) {
+        m.next();
+        if (l.front) { m.ell(b.at(l.top + V{0, 1, 0}), {5.6f, 7.5f, 4}, fur); m.cone(B(l.top), B(l.a), 4.6f, 3.2f, fur, 2.5f); }
+        else { m.ell(b.at(l.top + V{1, 0, 0}), {6.8f, 7.6f, 4}, fur); m.cone(B(l.top + V{1, -2, 0}), B(l.a), 5.6f, 3.3f, fur, 3); }
+        m.cone(B(l.a), B(l.b), 3, 2.1f, fur, 1.5f); m.cone(B(l.b), B(l.paw), 2.2f, 2.3f, fur, 1.2f);
+        V f = unit(b.dir({1, 0, 0}) + V{0, p.roll ? 0 : -b.dir({1, 0, 0}).y, 0});
+        m.cone(B(l.paw), B(l.paw) + f * 3.4f, 2.7f, 2.3f, dark, 1.5f);
+        m.next(); for (int k = -1; k <= 1; k++) m.cone(B(l.paw) + f * 4.6f + b.dir({0, 0, 1.4f * k}), B(l.paw) + f * 7.2f + b.dir({0, -1.2f, 1.6f * k}), .7f, .2f, BONE);
+    }
+    m.next();
+    m.ell(b.at({11, 0, 0}), {12, 11, 8.8f}, fur, 0, BELLY); m.ell(b.at({-4, 1, 0}), {14, 8.4f, 7}, fur, 5, BELLY); m.ell(b.at({-16, .5f, 0}), {10, 8, 7}, fur, 5, BELLY);
+    const V n0{17, 5, 0}, up = swing(p.neck + 90) * 15.f, n1 = n0 + V{up.x, up.y, 0};
+    m.cone(B(n0), B(n1), 8.6f, 6, fur, 4);
+    m.ell(b.at(n0 + V{2, -4, 0}), {6.5f, 9, 6.6f}, fur, 4, BELLY);
+    // pelo erizado: de la nuca a la cola
+    m.next();
+    for (int i = 0; i < 9; i++) { float t = i / 8.f, len = (great ? 9 : 5) * (1 - t * .55f); V at = i < 3 ? lerp(n1, n0, i / 3.f) + V{-3, 5, 0} : V{17 - (i - 3) * 6.4f, 9.4f - std::fabs(i - 5.f) * .5f, 0};
+        for (int s = -1; s <= 1; s++) m.cone(B(at + V{0, -2, s * 2.6f}), B(at + V{-len * .9f, len * .75f - std::abs(s) * 1.5f, s * 4.2f}), 2.6f, .4f, dark, 1); }
+    if (great) { m.next(); for (int i = 0; i < 9; i++) { float a = (-70 + i * 35) * RAD; V c = lerp(n0, n1, .35f); m.cone(B(c + V{0, std::cos(a) * 7, std::sin(a) * 6.5f}), B(c + V{-9, std::cos(a) * 15 - 2, std::sin(a) * 12}), 4.4f, .6f, i % 2 ? PELT : PELTD, 1.5f); } }
+    // cola
+    m.next();
+    V t0{-23, 4, 0}, d1 = swing(p.tail - 90, 16 + p.sway * .5f) * 13, d2 = swing(p.tail - 66, 20 + p.sway) * 17;
+    m.cone(B(t0), B(t0 + d1), 2.8f, 4.8f, fur, 0); m.cone(B(t0 + d1), B(t0 + d1 + d2 * .5f), 4.8f, 3.8f, fur, 2); m.cone(B(t0 + d1 + d2 * .5f), B(t0 + d1 + d2), 3.8f, .7f, dark, 2);
+    // cabeza
+    Frame h = b.at(n1 + unit(V{up.x, up.y, 0}) * 4).pitch(p.head - p.body * .5f);
+    m.next();
+    m.ell(h, {7.8f, 6.8f, 6.6f}, fur); m.cone(h.out({4, -1.2f, 0}), h.out({14.5f, -2.6f, 0}), 4.2f, 2.7f, fur, 2.5f); m.ell(h.at({1, -3, 0}), {6, 4.4f, 7}, fur, 2);
+    for (int s = -1; s <= 1; s += 2) { m.cone(h.out({-2.4f, 3.4f, 4.2f * s}), h.out({-6.4f, 10.8f, 6.2f * s}), 3.7f, .5f, dark, 1.2f); m.cone(h.out({-1, 0, 5.6f * s}), h.out({-7, -3.4f, 9.f * s}), 3, .5f, fur, 1.5f); }
+    m.next(); m.ell(h.at({16.6f, -1.4f, 0}), {1.7f, 1.6f, 1.9f}, DARK);
+    m.next(); for (int s = -1; s <= 1; s += 2) m.ell(h.at({5.4f, 1.8f, 4.5f * s}), {1.8f, 1.1f, 1.3f}, great ? GEM : EYE);
+    Frame j = h.at({3, -4.4f, 0}).pitch(p.jaw);
+    m.next(); m.cone(j.out({0, -.6f, 0}), j.out({10.4f, -.8f, 0}), 2.7f, 1.7f, fur);
+    m.next(); m.box(j.at({6, .9f, 0}), {4.6f, .5f, 1.6f}, .4f, PLUME);  // lengua
+    m.next();
+    for (int s = -1; s <= 1; s += 2) {
+        for (float u : {7.f, 10.f, 13.f}) m.cone(h.out({u, -3.6f, 2.2f * s}), h.out({u + .4f, u > 12 ? -8.4f : -6.2f, 2.f * s}), 1, .25f, BONE);
+        for (float u : {6.f, 9.6f}) m.cone(j.out({u, .2f, 1.7f * s}), j.out({u + .3f, u > 8 ? 4.f : 2.6f, 1.6f * s}), .85f, .25f, BONE);
+    }
+    if (great) {  // collar con la llave del castillo
+        Frame c = b.at(lerp(n0, n1, .72f)).pitch(-(p.neck - 90) - 180);
+        m.next(); m.ring(c, 8, 7.8f, 1.7f, LEATHER, 1.5f);
+        m.next(); for (int i = 0; i < 9; i++) { float a = i * 40 * RAD; m.cone(c.out({std::cos(a) * 8.6f, 0, std::sin(a) * 8.4f}), c.out({std::cos(a) * 13, 0, std::sin(a) * 12.6f}), 1.3f, .3f, STEEL); }
+        V k = B(lerp(n0, n1, .5f) + V{6.5f, -8.5f, 5.5f});
+        Frame kf; kf.o = k;
+        m.next(); m.ring(kf.pitch(90).yaw(35), 2.9f, 2.9f, 1, GOLD); m.cone(k + V{0, -3, 0}, k + V{0, -12, 0}, 1, 1, GOLD); m.cone(k + V{0, -11, 0}, k + V{3, -11, 1}, 1, .9f, GOLD); m.cone(k + V{0, -8.4f, 0}, k + V{2.4f, -8.4f, 1}, .9f, .8f, GOLD);
+    }
+}
+
+static void spider(Model& m, const Beast& p) {
+    Frame b = Frame{}.roll(p.roll).pitch(p.body);
+    b.o = {p.x, (p.roll ? 22 : 20) + p.lift - (p.roll ? 0 : p.fold * .2f), 0};
+    auto B = [&](V q) { return b.out(q); };
+    for (int i = 0; i < 8; i++) {
+        int s = i % 2 ? 1 : -1, n = i / 2;
+        static const float az[4] = {38, 74, 108, 146};
+        float a = (az[n] + p.leg[(n + (s > 0)) % 4]) * RAD, raise = n == 0 ? p.jaw : 0, in = 1 - p.fold / 100;
+        V dir{std::cos(a), 0, std::sin(a) * s}, base = V{8, 0, 0} + V{dir.x * 7, -1, dir.z * 6};
+        V knee = base + dir * (15 * in + 2) + V{0, 17 + raise * .35f, 0}, foot;
+        if (p.roll) foot = base + dir * (17 * in) + V{0, 30 - p.fold * .16f, 0};              // patas arriba, encogidas
+        else { foot = b.in(V{B(base).x, 1.2f, B(base).z} + dir * (32 * in + (n == 0 || n == 3 ? 5 : 0))); if (raise) foot = foot + V{raise * .25f, raise * .9f, 0}; }
+        V mid = lerp(knee, foot, .62f) + V{0, 1.5f, 0};
+        m.next();
+        m.cone(B(base), B(knee), 2.4f, 2.1f, SHELLD, 0, LEGS); m.cone(B(knee), B(mid), 2.1f, 1.5f, SHELLD, .8f, LEGS); m.cone(B(mid), B(foot), 1.5f, .6f, SHELLD, .8f);
+    }
+    m.next(); m.ell(b.at({8, 0, 0}), {10, 7, 8.6f}, SHELL); m.cone(B({12, 1, 0}), B({17, 0, 0}), 6, 4.6f, SHELL, 3);
+    m.next(); m.cone(B({0, 1, 0}), B({-5, 3, 0}), 3, 3, SHELLD);
+    m.next(); m.ell(b.at({-15, 7, 0}).pitch(14), {16, 13.5f, 13.5f}, SHELL, 0, MARK); m.cone(B({-28, 3, 0}), B({-33, .5f, 0}), 3.4f, .8f, SHELLD, 2);
+    m.next();
+    for (int i = 0; i < 26; i++) { float u = hash2(i, 1, 5) * 2 - 1, a = hash2(i, 2, 5) * 6.28f, r = std::sqrt(1 - u * u); V d{u * 16, r * std::cos(a) * 13.5f, r * std::sin(a) * 13.5f}; if (d.y < -6) continue; Frame f = b.at({-15, 7, 0}).pitch(14); m.cone(f.out(d * .96f), f.out(d * 1.2f + V{-2, 0, 0}), .7f, .2f, SHELLD); }
+    m.next(); for (int s = -1; s <= 1; s += 2) { m.ell(b.at({20, 3, 2.2f * s}), {1.5f, 1.6f, 1.6f}, GEM); m.ell(b.at({18, 4.6f, 4.6f * s}), {1.3f, 1.4f, 1.4f}, GEM); m.ell(b.at({20.4f, .2f, 4.f * s}), {1, 1, 1}, GEM); m.ell(b.at({15.6f, 5.8f, 5.6f * s}), {1, 1, 1}, GEM); }
+    m.next(); for (int s = -1; s <= 1; s += 2) { m.cone(B({19, -3, 2.6f * s}), B({22, -6, 3.f * s}), 2.6f, 2.2f, SHELLD); m.cone(B({22, -6, 3.f * s}), B({21.5f + p.jaw * .03f, -13, 1.6f * s}), 1.7f, .3f, BONE, .8f); }
+}
+
+static void beast(Model& m, Kind k, const Beast& p) { if (k == SPIDER) spider(m, p); else wolf(m, k == GREAT_WOLF, p); }
+
+static Beast beastIdle(Kind k, float t) {
+    Beast p; float s = std::sin(t * 6.2832f), c = std::sin(t * 6.2832f - 1.1f);
+    if (k == SPIDER) { p.lift = s * .9f; p.body = -3 + c; for (int i = 0; i < 4; i++) p.leg[i] = c * (i % 2 ? 1.6f : -1.6f); p.jaw = std::max(0.f, s) * 5; return p; }
+    p.neck = 26 + c * 2.5f; p.head = 6 + c * 2; p.jaw = 9 + s * 4; p.fold = 9 + s * 1.5f; p.tail = -22 + c * 4; p.sway = c * 12;
+    p.leg[0] = 9; p.leg[1] = -7; p.leg[2] = -5; p.leg[3] = 8;
+    return p;
+}
+static Beast beastWalk(Kind k, float t) {
+    Beast p = beastIdle(k, t); float a = t * 6.2832f;
+    if (k == SPIDER) { for (int i = 0; i < 4; i++) p.leg[i] = std::sin(a + i * 1.57f) * 14; return p; }
+    p.leg[0] = std::sin(a) * 24; p.leg[1] = -p.leg[0]; p.leg[2] = -std::sin(a + .5f) * 24; p.leg[3] = -p.leg[2]; p.fold = 6; p.lift = std::fabs(std::cos(a)) * 1.2f;
+    return p;
+}
+static std::vector<Beast> beastPoses(Kind k) {
+    std::vector<Beast> f;
+    for (int i = 0; i < 6; i++) f.push_back(beastIdle(k, i / 6.f));
+    const Beast rest = f[0];
+    Beast coil = rest, bite = rest, land, hurt = rest, howl = rest, side = rest, drop = rest, guard = rest;
+    if (k == SPIDER) {
+        coil.x = -7; coil.body = -20; coil.lift = 3; coil.jaw = 34;
+        bite.x = 17; bite.body = 12; bite.lift = 3; bite.jaw = 10; bite.leg[0] = -10;
+        land = bite; land.x = 13; land.body = 5; land.lift = -3; land.jaw = 0;
+        hurt.x = -9; hurt.body = -13; hurt.lift = -3; hurt.jaw = 16; for (int i = 0; i < 4; i++) hurt.leg[i] = i * 5.f;
+        howl.body = -24; howl.lift = 5; howl.jaw = 42;
+        drop.body = -30; drop.lift = 8; drop.fold = 25; drop.jaw = 30;
+        side.roll = 180; side.fold = 62; side.lift = 0; side.body = 0;
+        guard.lift = -6; guard.fold = 26; guard.body = 6;
+    } else {
+        coil.x = -9; coil.fold = 30; coil.body = 7; coil.neck = 6; coil.head = -4; coil.jaw = 14; coil.tail = -8;
+        bite.x = 15; bite.lift = 9; bite.body = -9; bite.fold = 4; bite.neck = 20; bite.head = 4; bite.jaw = 44; bite.leg[0] = 52; bite.leg[1] = 40; bite.leg[2] = -42; bite.leg[3] = -34; bite.tail = 10;
+        land = rest; land.x = 13; land.body = 10; land.fold = 16; land.neck = 10; land.head = 16; land.jaw = 6; land.leg[0] = 24; land.leg[1] = 14; land.leg[2] = -16; land.leg[3] = -8; land.tail = 14;
+        hurt.x = -8; hurt.body = -10; hurt.neck = 52; hurt.head = -22; hurt.jaw = 26; hurt.fold = 16; hurt.tail = -52; hurt.leg[0] = 22; hurt.leg[1] = 10;
+        howl.body = -9; howl.neck = 66; howl.head = -56; howl.jaw = 24; howl.fold = 7; howl.tail = -4;
+        drop.fold = 42; drop.body = 9; drop.neck = 2; drop.head = 24; drop.jaw = 12; drop.tail = -56;
+        side.roll = 82; side.fold = 14; side.neck = 4; side.head = 4; side.jaw = 18; side.tail = -14; side.leg[0] = 26; side.leg[1] = 10; side.leg[2] = -20; side.leg[3] = -6; side.x = -4;
+        guard = coil; guard.x = 0;
+    }
+    f.push_back(mixBeast(rest, coil, .55f)); f.push_back(coil); f.push_back(mixBeast(coil, bite, .6f)); f.push_back(bite); f.push_back(land);
+    f.push_back(mixBeast(land, rest, .45f)); f.push_back(mixBeast(land, rest, .82f));
+    f.push_back(hurt); f.push_back(mixBeast(hurt, rest, .6f));
+    f.push_back(mixBeast(rest, howl, .5f)); f.push_back(howl); f.push_back(mixBeast(rest, howl, .9f));
+    Beast fall = mixBeast(drop, side, .5f);
+    if (k == SPIDER) { fall = side; fall.roll = 100; fall.lift = 12; }
+    Beast bounce = side; bounce.lift = 3; bounce.jaw += 8;
+    f.push_back(hurt); f.push_back(drop); f.push_back(fall); f.push_back(bounce); f.push_back(side);
+    f.push_back(guard);
+    return f;
+}
+
+static float sizeOf(Kind k) { return k == KING ? 1.17f : k == SOLDIER ? 1.05f : k == GOBLIN ? .92f : k == GREAT_WOLF ? 1.85f : k == WOLF ? 1.2f : k == SPIDER ? 1.5f : 1; }
+
+static bool beastSheet(const std::string& dir, const std::string& name, Kind k, bool small) {
+    std::vector<Beast> f = beastPoses(k);
+    if (small) { f.resize(6); for (int i = 0; i < 8; i++) f.push_back(beastWalk(k, i / 8.f)); }
+    const Cell& cell = small ? SMALL : BIG;
+    const int cols = small ? 7 : 6;
+    Sheet out(cell.w * cols, cell.h * int((f.size() + cols - 1) / cols));
+    for (size_t i = 0; i < f.size(); i++) { Model m; beast(m, k, f[i]); raster(out, int(i % cols) * cell.w, int(i / cols) * cell.h, m, cell, sizeOf(k), k); }
+    return write(dir, name, out);
+}
+
+// Hoja grande: 6 columnas. idle 0-5, ataque 6-12, herido 13-14, esquivar 15-17, muerte 18-22, guardia 23.
 static bool bigSheet(const std::string& dir, const std::string& name, Kind k, int tier) {
-    float size = k == KING ? 1.17f : k == SOLDIER ? 1.05f : 1;
+    float size = sizeOf(k);
     std::vector<Pose> f;
     for (int i = 0; i < 6; i++) f.push_back(idle(i / 6.f));
     auto atk = attackPoses();
@@ -607,6 +791,8 @@ static bool bigSheet(const std::string& dir, const std::string& name, Kind k, in
         Pose fall = mixPose(kn, lie, .5f); fall.root = -46; fall.x = 20; fall.lift = 0;
         Pose bounce = lie; bounce.root = -80; bounce.lift = 5; bounce.ru = 40; bounce.lu = 20;
         f.push_back(s); f.push_back(kn); f.push_back(fall); f.push_back(bounce); f.push_back(lie);
+        Pose g = idle(0); g.lean = -4; g.crouch = 0; g.lt = 40; g.ls = -6; g.rt = -26; g.rs = -46; g.ru = 62; g.rf = 118; g.ra = -14; g.w = 196; g.wz = -16; g.lu = 58; g.lf = 128; g.la = -6; g.twist = -16; g.head = 8; g.cape = 9;
+        f.push_back(g);
     }
     int rows = (int(f.size()) + 5) / 6;
     Sheet out(BIG.w * 6, BIG.h * rows);
@@ -620,20 +806,24 @@ static bool bigSheet(const std::string& dir, const std::string& name, Kind k, in
 }
 // Hoja chica: 7 columnas. idle 0-5, caminar 6-13.
 static bool smallSheet(const std::string& dir, const std::string& name, Kind k, int tier) {
-    float size = k == KING ? 1.17f : k == SOLDIER ? 1.05f : 1;
+    float size = sizeOf(k);
     Sheet out(SMALL.w * 7, SMALL.h * 2);
     for (int i = 0; i < 14; i++) { Model m; build(m, k, tier, i < 6 ? idle(i / 6.f) : walk((i - 6) / 8.f)); raster(out, i % 7 * SMALL.w, i / 7 * SMALL.h, m, SMALL, size, k); }
     return write(dir, name, out);
 }
 
-bool makeActors(const std::string& dir) {
+bool makeActors(const std::string& dir, const std::string& only) {
     CreateDirectoryA((dir + "/maps").c_str(), nullptr);
     struct Job { const char* name; Kind k; int tier; };
-    static const Job jobs[] = {{"hero_rod", HERO, 0}, {"hero_dagger", HERO, 1}, {"hero_axe", HERO, 2}, {"hero_sword", HERO, 3}, {"skeleton", SKELETON, 0}, {"soldier", SOLDIER, 0}, {"king", KING, 0}, {"shopkeeper", SHOPKEEPER, 0}};
+    static const Job jobs[] = {{"hero_rod", HERO, 0}, {"hero_dagger", HERO, 1}, {"hero_axe", HERO, 2}, {"hero_sword", HERO, 3}, {"skeleton", SKELETON, 0}, {"soldier", SOLDIER, 0},
+        {"king", KING, 0}, {"shopkeeper", SHOPKEEPER, 0}, {"goblin", GOBLIN, 0}, {"spider", SPIDER, 0}, {"wolf", WOLF, 0}, {"great_wolf", GREAT_WOLF, 0}};
     std::vector<std::future<bool>> all;
     for (auto& j : jobs) {
-        all.push_back(std::async(std::launch::async, bigSheet, dir, std::string(j.name), j.k, j.tier));
-        if (j.k != SHOPKEEPER && j.k != KING) all.push_back(std::async(std::launch::async, smallSheet, dir, std::string(j.name) + "_small", j.k, j.tier));
+        std::string n = j.name;
+        if (!only.empty() && only != n) continue;
+        if (j.k >= SPIDER) { for (bool small : {false, true}) all.push_back(std::async(std::launch::async, beastSheet, dir, n + (small ? "_small" : ""), j.k, small)); continue; }
+        all.push_back(std::async(std::launch::async, bigSheet, dir, n, j.k, j.tier));
+        if (j.k != SHOPKEEPER && j.k != KING) all.push_back(std::async(std::launch::async, smallSheet, dir, n + "_small", j.k, j.tier));
     }
     bool ok = true;
     for (auto& f : all) ok &= f.get();

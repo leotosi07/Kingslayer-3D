@@ -1,0 +1,78 @@
+# El bosque: camino, pelea por turnos, nivel, fogata, jefe y llave del castillo
+key enter
+wait 40
+type Ana
+key enter
+wait 40
+key esc
+wait 60
+expect 3
+shot 60_town
+set hp 100
+hold right 540
+key E
+wait 5
+expect 3
+shot 61_gate_locked
+hold left 620
+wait 3
+shot 62_forest_door
+key E
+wait 60
+expect 10
+music forest
+shot 63_forest
+hold left 200
+wait 5
+shot 64_goblin
+key P
+wait 2
+key E
+wait 60
+expect 6
+music battle
+wait 40
+shot 65_fight
+key 2
+wait 20
+shot 66_block
+wait 80
+key 4
+wait 30
+shot 67_skill
+wait 100
+key 3
+wait 20
+shot 68_dodge
+wait 100
+key 6
+wait 60
+expect 10
+state
+# recorrido completo, en orden y sin saltear peleas
+set weapon 2
+set hp 900
+hold left 90
+key E
+wait 60
+fight
+expect 10
+state
+shot 69_after_goblin
+hold left 130
+key E
+wait 60
+shot 70_spider
+key 1
+wait 21
+shot 71_spider_bite
+wait 130
+fight
+expect 10
+hold left 130
+key E
+wait 60
+shot 72_wolf
+fight
+expect 10
+state

@@ -6,27 +6,27 @@ wait 40
 key esc
 wait 60
 expect 3
-set gold 300
+set gold 490
 hold right 88
 key E
 wait 60
 expect 4
 music store
 shot 40_store_rod
-key 2
+key 3
 wait 25
 shot 41_buy_dagger
 wait 80
-key 2
+key 3
 wait 25
 shot 42_buy_axe
 wait 80
-key 2
+key 3
 wait 25
 shot 43_buy_sword
 wait 80
 state
-key 3
+key 4
 wait 60
 expect 3
 hold right 282
@@ -50,6 +50,8 @@ wait 38
 shot 48_hero_windup
 wait 8
 shot 49_hero_hit
-wait 110
+wait 60
+win
+wait 5
 shot 50_soldier_dead
 music dungeon

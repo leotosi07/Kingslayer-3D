@@ -1,7 +1,7 @@
 // Musica y efectos: se sintetizan al arrancar (no hay archivos de audio) y se mezclan en un hilo propio.
 #pragma once
 #include "music.h"
-enum class Sfx { Select, Swing, Hit, Hurt, Dodge, Coin, Buy, Deny, Die, Win, Lose, Count };
+enum class Sfx { Select, Swing, Hit, Hurt, Dodge, Coin, Buy, Deny, Die, Win, Lose, Howl, Block, Heal, Level, Count };
 
 void soundInit();   // sin placa de sonido el juego sigue, en silencio
 void soundStop();

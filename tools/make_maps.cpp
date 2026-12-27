@@ -42,7 +42,8 @@ static const Mat MATS[] = {
     {0xFFF0A8, .4f, 0, 0, 1, false}, {0xFFCB5C, .4f, 0, 0, 1, false}, {0xE8913A, .4f, 0, 0, .9f, false}, {0xFF5A3C, .4f, 0, 0, 1, false},
     {0xE0512F, .5f, 0, 0, .8f, false}, {0x90242A, .5f, 0, 0, .7f, false}, {0xFF4A3A, .3f, 0, 0, 1, false},
     {0xFFDC95, .5f, 0, 0, .9f, false}, {0xF7B36C, .5f, 0, 0, .9f, false}, {0xC05568, .5f, 0, 0, .8f, false}, {0xFFB347, .2f, 0, 0, .8f, false},
-    {0xE0412F, .2f, 0, 0, .8f, false}, {0x8C2AA0, .2f, 0, 0, .8f, false}, {0xD8305A, .2f, 0, 0, .8f, false}};
+    {0xE0412F, .2f, 0, 0, .8f, false}, {0x8C2AA0, .2f, 0, 0, .8f, false}, {0xD8305A, .2f, 0, 0, .8f, false},
+    {0x7CF0D0, .4f, 0, 0, .85f, false}, {0x69494A, .8f, 0, 0, 0, false}, {0x44303A, .85f, 0, 0, 0, false}, {0x2A1C2C, .9f, 0, 0, 0, false}, {0x6A6B90, .6f, 0, 0, 0, false}};
 
 static const Mat& material(u32 c, bool actor) {
     const Mat* best = &MATS[0];
@@ -176,7 +177,7 @@ int main(int argc, char** argv) {
     imagingStart();
     bool ok = true;
     std::vector<std::future<bool>> all;
-    for (auto n : {"town", "store", "counter", "dungeon", "battle_dungeon", "battle_throne"}) all.push_back(std::async(std::launch::async, process, d, std::string(n), false));
+    for (auto n : {"town", "store", "counter", "dungeon", "battle_dungeon", "battle_throne", "forest", "battle_forest", "battle_den"}) all.push_back(std::async(std::launch::async, process, d, std::string(n), false));
     for (auto& f : all) ok &= f.get();
     imagingStop();
     printf(ok ? "Mapas guardados en %s/maps\n" : "ERROR al crear mapas en %s\n", d.c_str());

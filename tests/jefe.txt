@@ -1,0 +1,69 @@
+# El jefe del bosque, la llave, el castillo y la derrota (bosque.txt cubre las seis peleas anteriores)
+key enter
+wait 40
+type Ana
+key enter
+wait 40
+key esc
+wait 60
+expect 3
+set weapon 2
+set strength 2
+set xp 72
+set forest 63
+hold left 60
+key E
+wait 60
+expect 10
+set hp 900
+hold left 835
+wait 5
+shot 76_den
+key E
+wait 60
+expect 6
+music beast
+shot 77_boss
+key 1
+wait 20
+shot 78_boss_bite
+wait 130
+key 1
+wait 150
+key 1
+wait 150
+key 1
+wait 150
+key 1
+wait 25
+shot 79_boss_howl
+wait 150
+fight
+expect 10
+state
+shot 80_quiet
+key 1
+hold right 812
+key E
+wait 60
+expect 3
+music town
+hold right 574
+wait 3
+shot 81_gate_open
+key E
+wait 60
+expect 6
+music king
+shot 82_king
+# caer: se despierta en el pueblo con la mitad del oro y el bosque sigue vencido
+set hp 1
+key 1
+wait 260
+expect 8
+shot 83_lose
+key 1
+wait 60
+expect 3
+state
+shot 84_woke

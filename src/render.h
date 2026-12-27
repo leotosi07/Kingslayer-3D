@@ -19,7 +19,7 @@ struct Texture {
     bool load(const std::string& dir, const std::string& name, bool silhouette = false);
 };
 
-enum class Ground { Cobble, Dungeon, Marble, Wood };
+enum class Ground { Cobble, Dungeon, Marble, Wood, Forest };
 struct Floor {
     int w = 0;
     std::vector<Texel> px;

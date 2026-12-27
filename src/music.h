@@ -4,7 +4,7 @@
 #include <string>
 #include <vector>
 
-enum class Track { None, Title, Town, Store, Dungeon, Battle, King, Secret, Win, Lose, Count };
+enum class Track { None, Title, Town, Store, Dungeon, Battle, King, Secret, Win, Lose, Forest, Beast, Count };
 inline constexpr int AUDIO_RATE = 32000;
 
 // Devuelve el tema en estereo intercalado; el final enlaza con el principio.

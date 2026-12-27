@@ -62,6 +62,10 @@ static void makeEffects() {
     set(Sfx::Die, {{0, .5, 420, 60, .25, false}, {.05, .45, 5000, 400, .25, true}});
     set(Sfx::Win, {{0, .18, 523, 523, .2, false}, {.15, .18, 659, 659, .2, false}, {.3, .18, 784, 784, .2, false}, {.45, .9, 1047, 1047, .22, false}, {.45, .9, 659, 659, .14, false}});
     set(Sfx::Lose, {{0, .3, 330, 325, .22, false}, {.28, .3, 294, 288, .22, false}, {.56, .3, 262, 256, .22, false}, {.84, .9, 196, 170, .24, false}});
+    set(Sfx::Howl, {{0, .5, 190, 430, .10, false}, {.22, 1.1, 430, 330, .13, false}, {.24, 1.1, 434, 326, .10, false}, {.1, 1.0, 2400, 1500, .05, true}});
+    set(Sfx::Block, {{0, .05, 9000, 4000, .3, true}, {0, .22, 1480, 1440, .12, false}, {0, .3, 2210, 2170, .08, false}});
+    set(Sfx::Heal, {{0, .12, 523, 523, .1, false}, {.08, .12, 659, 659, .1, false}, {.16, .12, 784, 784, .1, false}, {.24, .35, 1047, 1047, .1, false}});
+    set(Sfx::Level, {{0, .12, 392, 392, .17, false}, {.1, .12, 523, 523, .17, false}, {.2, .12, 659, 659, .17, false}, {.3, .5, 784, 784, .18, false}, {.3, .5, 523, 523, .12, false}});
 }
 
 void play(Sfx s) {
@@ -78,7 +82,7 @@ void music(Track t, bool soft) {
     wanted = t;
     startDelay = int(AUDIO_RATE * (t == Track::Win ? 1.2 : t == Track::Lose ? 1.6 : 0));
     // Los lugares siguen por donde iban; el resto empieza de cero.
-    rewind_ = t != Track::Town && t != Track::Store && t != Track::Dungeon;
+    rewind_ = t != Track::Town && t != Track::Store && t != Track::Dungeon && t != Track::Forest;
 }
 Track currentMusic() { std::lock_guard<std::mutex> g(lock); return wanted; }
 const char* cycleSound() {
