@@ -59,7 +59,7 @@ int main() {
             for (int i = 0; i < 3000; i++) { Intent was = f.intent; f.enemyHp = 200; f.halfway = true; s.hp = 100; playRound(s, f, Act::Block, r);
                 CHECK(ENEMIES[e].odds[int(f.intent)] > 0); CHECK(f.intent != was || was == Intent::Strike || was == Intent::Venom || was == Intent::Steal); CHECK(f.rage <= 2); }
         }
-        State s; Fight f = start(s, GREAT_WOLF_ID, Intent::Strike); f.enemyHp = 131; playRound(s, f, Act::Attack, r); CHECK(f.halfway && f.intent == Intent::Howl);
+        State s; Fight f = start(s, GREAT_WOLF_ID, Intent::Strike); f.enemyHp = ENEMIES[GREAT_WOLF_ID].hp / 2 + 1; playRound(s, f, Act::Attack, r); CHECK(f.halfway && f.intent == Intent::Howl);
     }
     {   // niveles
         State s; CHECK(s.level() == 1 && !canLevelUp(s)); s.xp = xpFor(2); CHECK(canLevelUp(s)); levelUp(s, Upgrade::Vitality);
@@ -72,16 +72,39 @@ int main() {
         State w; f = start(w, KING_ID, Intent::Guard); f.enemyHp = 1; CHECK(playRound(w, f, Act::Attack, r).outcome == Outcome::KingDead);
         CHECK(!w.hasKey()); w.forest = 1 << 6; CHECK(w.hasKey() && !w.cleared(0));
     }
+    {   // misiones: se aceptan, se cumplen y se cobran una sola vez
+        State s; s.gold = 0; CHECK(!finishQuest(s, CAPS_QUEST)); s.caps = 0b101111; CHECK(s.capCount() == 5 && !questReady(s, CAPS_QUEST));  // sin aceptar no se cobra
+        s.quests[CAPS_QUEST] = QuestState::Active; CHECK(questReady(s, CAPS_QUEST) && finishQuest(s, CAPS_QUEST) && s.has(HERBS) && s.xp == 10 && s.potionHeal() == 75); CHECK(!finishQuest(s, CAPS_QUEST) && s.xp == 10);
+        CHECK(!noteVictory(s, SOLDIER_ID)); s.quests[SOLDIERS_QUEST] = QuestState::Active; CHECK(!noteVictory(s, SKELETON_ID));
+        for (int i = 0; i < SOLDIERS_NEEDED; i++) { CHECK(!questReady(s, SOLDIERS_QUEST)); CHECK(noteVictory(s, SOLDIER_ID)); }
+        CHECK(!noteVictory(s, SOLDIER_ID) && finishQuest(s, SOLDIERS_QUEST) && s.has(SHIELD) && s.gold == 20);
+        s.quests[BOX_QUEST] = QuestState::Active; CHECK(price(s, 280) == 280 && !questReady(s, BOX_QUEST)); CHECK(openChest(s, STRONGBOX) && finishQuest(s, BOX_QUEST) && price(s, 280) == 252 && price(s, HEAL_COST) == 9);
+        s.gold = 54; CHECK(buyWeapon(s) == Buy::Ok && s.gold == 0);
+    }
+    {   // cofres
+        State s; CHECK(openChest(s, 0) && s.gold == 40 && !openChest(s, 0) && s.gold == 40); CHECK(!openChest(s, KEY_CHEST)); s.forest = 1 << 6; s.potions = 4; CHECK(openChest(s, KEY_CHEST) && s.potions == MAX_POTIONS);
+        CHECK(openChest(s, 5) && s.has(CLOAK) && openChest(s, 6) && s.has(FANG));
+        int got = 0; for (auto& c : CHESTS) if (c.relic >= 0) got |= 1 << c.relic; for (auto& q : QUEST_INFO) if (q.relic >= 0) { CHECK(!(got >> q.relic & 1)); got |= 1 << q.relic; } CHECK(got == (1 << RELICS) - 1);  // cada reliquia se consigue en un solo lugar
+    }
+    {   // efectos de las reliquias
+        State s; s.relics = 1 << CLOAK; Fight f = start(s, SPIDER_ID, Intent::Venom); playRound(s, f, Act::Attack, r); CHECK(f.poison == 0 && s.hp < 100);
+        s = State{}; s.relics = 1 << SHIELD; f = start(s, KING_ID, Intent::Heavy); CHECK(playRound(s, f, Act::Block, r).damageTaken <= 10);
+        s = State{}; s.relics = 1 << FANG; s.hp = 50; f = start(s, KING_ID, Intent::Howl); Round o = playRound(s, f, Act::Attack, r); CHECK(o.healed == 1 && s.hp == 51);
+        int crit = 0; s = State{}; s.relics = 1 << COIN;
+        for (int i = 0; i < 20000; i++) { f = start(s, KING_ID, Intent::Howl); o = playRound(s, f, Act::Attack, r); crit += o.critical; CHECK(o.critical == (o.damageDealt > 12)); }
+        CHECK(crit > 2150 && crit < 2650);
+    }
     {   // minijuego secreto
         State s; std::array<int, 10> n{}; CHECK(!applyPick(s, n, 2) && s.hp == 80); n[9] = 8; CHECK(applyPick(s, n, 8) && s.gold == 50);
         bool lo = false, hi = false; for (int i = 0; i < 200; i++) for (int v : rollNumbers(r)) { CHECK(v >= 0 && v <= 10); lo |= v == 0; hi |= v == 10; } CHECK(lo && hi);
     }
     {   // guardado
-        const char* p = "test_saves.txt"; Save a; a.state.xp = 7; a.state.hp = 55; a.state.gold = 12; a.state.weapon = 2; a.state.vitality = 1; a.state.potions = 3; a.state.forest = 5; a.state.name = "Ana | Paz"; a.when = "2026-01-01 10:00";
+        const char* p = "test_saves.txt"; Save a; a.state.xp = 7; a.state.hp = 55; a.state.gold = 12; a.state.weapon = 2; a.state.vitality = 1; a.state.potions = 3; a.state.forest = 5; a.state.chests = 33; a.state.relics = 9; a.state.caps = 7; a.state.horse = 1; a.state.soldiers = 2; a.state.quests[2] = QuestState::Active; a.state.quests[1] = QuestState::Done; a.state.name = "Ana | Paz"; a.when = "2026-01-01 10:00";
         CHECK(writeSaves(p, {a, a})); CHECK(writeSaves(p, {a}));
-        std::ofstream(p, std::ios::app) << "basura\n1 1 1 99|x|y\n98 572 7 3|2026-01-01 10:00|Vieja\n1 1 1 1 0 0 0 0 999|x|y\n";
-        auto v = readSaves(p); CHECK(v.size() == 2 && v[0].state.vitality == 1 && v[0].state.potions == 3 && v[0].state.forest == 5 && v[0].state.name == "Ana | Paz" && v[0].state.weapon == 2 && v[0].state.hp == 55);
+        std::ofstream(p, std::ios::app) << "basura\n1 1 1 99|x|y\n98 572 7 3|2026-01-01 10:00|Vieja\n1 1 1 1 0 0 0 0 999|x|y\n122 90 40 2 2 1 1 2 127|2026-12-27 10:00|Dos\n1 9 1 1 0 0 0 0 0 999 0 0 0 0 0 0 0 0|x|y\n";
+        auto v = readSaves(p); CHECK(v.size() == 3 && v[0].state.chests == 33 && v[0].state.relics == 9 && v[0].state.caps == 7 && v[0].state.horse && v[0].state.soldiers == 2 && v[0].state.quests == a.state.quests); CHECK(v[0].state.vitality == 1 && v[0].state.potions == 3 && v[0].state.forest == 5 && v[0].state.name == "Ana | Paz" && v[0].state.weapon == 2 && v[0].state.hp == 55);
         CHECK(v[1].state.hp == 572 && v[1].state.forest == 0 && canLevelUp(v[1].state) && buyHp(v[1].state) == Buy::Max);  // partida de la version 0.1
+        CHECK(v[2].state.level() == 5 && v[2].state.hasKey() && v[2].state.chests == 0 && v[2].state.quests[0] == QuestState::New);  // y de la 0.2
         std::remove(p);
     }
     printf(failed ? "%d pruebas fallaron\n" : "Todas las pruebas de reglas pasaron\n", failed);

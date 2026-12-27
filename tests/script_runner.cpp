@@ -59,10 +59,16 @@ int main(int argc, char** argv) {
             }
             else if (op == "type") { s >> in.text; tick(in); }
             else if (op == "click") { s >> in.mx >> in.my; in.click = in.moved = true; tick(in); }
-            else if (op == "set") { s >> a >> n; (a == "gold" ? g.st.gold : a == "xp" ? g.st.xp : a == "hp" ? g.st.hp : a == "potions" ? g.st.potions : a == "forest" ? g.st.forest : a == "strength" ? g.st.strength : a == "vitality" ? g.st.vitality : g.st.weapon) = n; }
+            else if (op == "set" && line.find(" quests ") != std::string::npos) { s >> a >> n; g.st.quests.fill(QuestState(n)); }
+            else if (op == "set") { s >> a >> n; (a == "gold" ? g.st.gold : a == "xp" ? g.st.xp : a == "hp" ? g.st.hp : a == "potions" ? g.st.potions : a == "forest" ? g.st.forest : a == "strength" ? g.st.strength : a == "vitality" ? g.st.vitality : a == "chests" ? g.st.chests : a == "relics" ? g.st.relics : a == "caps" ? g.st.caps : a == "horse" ? g.st.horse : a == "soldiers" ? g.st.soldiers : g.st.weapon) = n; }
             else if (op == "shot") { s >> a; savePng(out + "/" + a + ".png", canvas.copy()); }
             else if (op == "expect") { s >> n; if (int(g.scene) != n) { printf("FALLO '%s': escena %d\n", line.c_str(), int(g.scene)); bad++; } }
             else if (op == "music") { s >> a; if (a != trackName(currentMusic())) { printf("FALLO '%s': suena %s\n", line.c_str(), trackName(currentMusic())); bad++; } }
+            else if (op == "quests") {  // quests <estado de cada mision, 0 a 2> <reliquias> <cofres>
+                std::string want, have; s >> want >> a >> n;
+                for (QuestState q : g.st.quests) have += char('0' + int(q));
+                if (want != have || std::stoi(a) != g.st.relics || n != g.st.chests) { printf("FALLO '%s': misiones %s reliquias %d cofres %d hongos %d\n", line.c_str(), have.c_str(), g.st.relics, g.st.chests, g.st.caps); bad++; }
+            }
             else if (op == "state") printf("escena %d hp %d/%d oro %d xp %d nivel %d arma %d pociones %d bosque %d\n", int(g.scene), g.st.hp, g.st.maxHp(), g.st.gold, g.st.xp, g.st.level(), g.st.weapon, g.st.potions, g.st.forest);
             else { printf("orden desconocida: %s\n", op.c_str()); bad++; }
         }

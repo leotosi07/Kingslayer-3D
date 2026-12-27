@@ -24,13 +24,14 @@ public:
     Scene scene = Scene::Title;
 
 private:
-    enum class Overlay { None, Pause, Save, Load };
+    enum class Overlay { None, Pause, Save, Load, Journal };
     enum class Phase { Menu, HeroDrinks, EnemyAttack, EnemyCast, HeroAttack, Poison, EnemyDies, Victory, HeroDies };
     struct Particle { double x, y, vx, vy, g; int life; u32 color; };
     struct Popup { double x, y; std::string s; u32 color; int t; };
     struct Spot { double x; std::string label; int action; };
 
-    Image sky, hills, forestFar, icons, logo;
+    Image sky, hills, forestFar, icons, logo, portraits, relicIcons;
+    Texture folk[3], props;  // vecinos (en el orden de Quest) y objetos del mundo
     Texture town, store, counter, dungeon, battleDungeon, battleThrone, shopkeeper, forest, battleForest, battleDen;
     Texture heroes[4], enemies[ENEMIES.size()];         // grandes: combate y tienda. Cada arma trae su armadura
     Texture heroesSmall[4], enemiesSmall[ENEMIES.size()];  // chicos: caminando por el mundo
@@ -84,7 +85,18 @@ private:
 
     void titleScene(); void nameScene(); void introScene(); void townScene(); void storeScene(); void dungeonScene();
     void battleScene(); void eggScene(); void loseScene(); void winScene(); void forestScene();
-    void pauseOverlay(); void slotsOverlay();
+    void pauseOverlay(); void slotsOverlay(); void journalOverlay();
+
+    int talk = -1;            // vecino con el que se habla (Quest) o -1
+    bool paid = false;        // en esta charla se cobro la mision
+    std::string speech;
+    void startTalk(int quest);
+    void talkBox();
+    void prop(int frame, double x, bool flip = false);
+    void bubble(int quest, double x, int y);   // ! = tiene un pedido, ? = se puede cobrar
+    void takeChest(int chest);
+    void chestSpot(std::vector<Spot>& spots, int chest, double x, int action);
+    bool levelChoice();
 
     int walk(double minX, double maxX, const std::vector<Spot>& spots);
     void setPhase(Phase p) { phase = p; pt = 0; sel = 0; }

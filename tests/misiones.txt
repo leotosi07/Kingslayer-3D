@@ -1,0 +1,54 @@
+# Misiones: hablar con todos, aceptar los pedidos y revisar el pueblo (premios.txt sigue desde ahi)
+key enter
+wait 40
+type Ana
+key enter
+wait 40
+key esc
+wait 60
+expect 3
+shot 90_town
+hold right 35
+key E
+wait 130
+shot 91_elda
+key 1
+wait 5
+hold right 70
+key E
+wait 60
+expect 4
+shot 92_store
+key 4
+wait 130
+shot 93_shopkeeper
+key 1
+wait 5
+key 5
+wait 60
+expect 3
+hold right 102
+key E
+wait 130
+shot 94_tom
+key 1
+wait 5
+hold right 107
+key E
+wait 30
+shot 95_chest
+hold right 46
+key E
+wait 130
+shot 96_bram
+key 1
+wait 5
+hold right 298
+key E
+wait 40
+shot 97_royal_locked
+quests 1111 0 1
+key J
+wait 5
+shot 98_journal
+key J

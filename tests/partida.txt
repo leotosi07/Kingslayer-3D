@@ -28,7 +28,7 @@ wait 10
 key 2
 wait 40
 shot 06_store_potion
-key 4
+key 5
 wait 60
 expect 3
 hold right 282
@@ -112,7 +112,7 @@ key 3
 wait 60
 state
 shot 18_sword
-key 4
+key 5
 wait 60
 click 470 180
 wait 200

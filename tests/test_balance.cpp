@@ -29,19 +29,21 @@ static bool fight(State& s, int enemy, Policy p, Rng& r, Stats& t) {
         if (o.outcome == Outcome::PlayerDead) { t.deaths++; defeat(s); return false; }
         if (o.outcome != Outcome::Continue) {
             collectReward(s, f);
+            noteVictory(s, enemy);
             while (canLevelUp(s)) { levelUp(s, Upgrade(t.levels++ % 3)); }
             return true;
         }
     }
     return false;
 }
-static double odds(int enemy, int weapon, int points, Policy p, double* turns = nullptr) {
+static const int ALL = (1 << RELICS) - 1;
+static double odds(int enemy, int weapon, int points, Policy p, double* turns = nullptr, int relics = 0) {
     Rng r(3);
     int won = 0;
     Stats t;
     for (int i = 0; i < 4000; i++) {
         State s;
-        s.weapon = weapon; s.potions = 2;
+        s.weapon = weapon; s.potions = 2; s.relics = relics;
         for (int k = 0; k < points; k++) levelUp(s, Upgrade(k % 3));
         s.hp = s.maxHp();
         won += fight(s, enemy, p, r, t);
@@ -51,7 +53,7 @@ static double odds(int enemy, int weapon, int points, Policy p, double* turns = 
 }
 
 // Una partida entera: pelea en la mazmorra lo que haga falta, avanza por el bosque y va por el rey.
-static Stats campaign(Policy p, Rng& r) {
+static Stats campaign(Policy p, Rng& r, bool explore = false) {  // explore: hace las misiones y abre los cofres
     State s;
     Stats t;
     auto shop = [&] {
@@ -60,6 +62,9 @@ static Stats campaign(Policy p, Rng& r) {
         while (s.weapon > 0 && s.potions < 2 && s.gold > 60 && buyPotion(s) == Buy::Ok) {}
     };
     while (t.fights < 200) {
+        if (explore) for (int q = 0; q < QUESTS; q++) { if (s.quests[q] == QuestState::New) s.quests[q] = QuestState::Active; finishQuest(s, Quest(q)); }
+        if (explore) { openChest(s, 0); openChest(s, KEY_CHEST); }
+        while (canLevelUp(s)) levelUp(s, Upgrade(t.levels++ % 3));
         shop();
         const int before = t.fights;
         int need = s.cleared(2) ? 2 : s.weapon >= 1 ? 1 : 9;  // arma recomendada para cada mitad del bosque
@@ -72,8 +77,14 @@ static Stats campaign(Policy p, Rng& r) {
                 if (s.hp < s.maxHp() / 2 && !drinkPotion(s)) break;
                 if (!fight(s, FOREST[i], p, r, t)) break;
                 s.forest |= 1 << i;
+                if (explore) {  // lo que aparece detras de cada enemigo
+                    static const int behind[7] = {2, 3, -1, STRONGBOX, 5, 6, -1};
+                    if (behind[i] >= 0) openChest(s, behind[i]);
+                    s.caps |= i < CAPS_TOTAL ? 1 << i : 0;
+                    if (i == 4) s.horse = 1;
+                }
             }
-        } else if (s.hasKey() && s.weapon == 3 && s.potions >= 2) {
+        } else if (s.hasKey() && s.weapon == 3 && s.potions >= 2 && (!explore || s.quests[SOLDIERS_QUEST] == QuestState::Done)) {
             if (fight(s, KING_ID, p, r, t)) { t.won = true; return t; }
         }
         if (t.fights == before) fight(s, s.hp > s.maxHp() * 2 / 3 && s.weapon >= 1 && s.level() >= 3 ? SOLDIER_ID : SKELETON_ID, p, r, t);
@@ -95,6 +106,15 @@ int main() {
     CHECK(boss > 50 && boss < 85); CHECK(boss - odds(GREAT_WOLF_ID, 2, 3, hasty) > 20);
     CHECK(kingOdds > 80 && kingOdds < 99); CHECK(odds(KING_ID, 3, 4, hasty) < 10);
     CHECK(odds(GREAT_WOLF_ID, 1, 2, careful) < 35);  // ir con la daga no alcanza
+    double richBoss = odds(GREAT_WOLF_ID, 2, 3, careful, nullptr, ALL), richKing = odds(KING_ID, 3, 5, careful, nullptr, ALL);
+    printf("con todas las reliquias: Gran Lobo %.1f, Rey %.1f (apurada %.1f)\n", richBoss, richKing, odds(KING_ID, 3, 5, hasty, nullptr, ALL));
+    for (int i = 0; i < RELICS; i++) printf("  solo %-17s Gran Lobo %.1f, Rey nivel 5 %.1f\n", RELIC_INFO[i].name, odds(GREAT_WOLF_ID, 2, 3, careful, nullptr, 1 << i), odds(KING_ID, 3, 4, careful, nullptr, 1 << i));
+    {
+        Rng r(12); int won = 0; double fights = 0, turns = 0, deaths = 0; const int N = 500;
+        for (int i = 0; i < N; i++) { Stats t = campaign(careful, r, true); won += t.won; fights += t.fights; turns += t.turns; deaths += t.deaths; }
+        printf("atenta, con misiones y cofres: termina %.1f%%, %.1f peleas, %.0f turnos, %.1f derrotas\n", 100. * won / N, fights / N, turns / N, deaths / N);
+        CHECK(won > N * .99);
+    }
     double played[2];
     for (Policy p : {careful, hasty}) {
         Rng r(11);

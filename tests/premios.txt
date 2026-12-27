@@ -1,0 +1,119 @@
+# Segunda mitad: juntar todo en el bosque y cobrar las cuatro misiones
+key enter
+wait 40
+type Ana
+key enter
+wait 40
+key esc
+wait 60
+expect 3
+set quests 1
+set chests 1
+set forest 127
+hold left 51
+key E
+wait 60
+expect 10
+hold left 115
+key E
+wait 20
+shot 100_forest
+hold left 31
+key E
+wait 20
+shot 101_forest
+hold left 84
+key E
+wait 20
+hold left 31
+key E
+wait 20
+hold left 80
+key E
+wait 20
+hold left 124
+key E
+wait 20
+hold left 75
+key E
+wait 20
+shot 106_forest
+hold left 29
+key E
+wait 20
+hold left 61
+key E
+wait 20
+shot 108_forest
+hold left 29
+key E
+wait 20
+shot 109_forest
+hold left 87
+key E
+wait 20
+shot 110_forest
+hold left 29
+key E
+wait 20
+quests 1111 24 125
+hold right 784
+key E
+wait 60
+expect 3
+shot 112_ready
+hold right 68
+key E
+wait 130
+shot 113_elda_reward
+key 1
+wait 5
+hold right 70
+key E
+wait 60
+expect 4
+key 4
+wait 130
+shot 114_level
+key 1
+wait 30
+key 1
+wait 5
+shot 115_discount
+key 5
+wait 60
+expect 3
+hold right 102
+key E
+wait 130
+key 1
+wait 5
+set soldiers 5
+hold right 153
+key E
+wait 130
+key 1
+wait 30
+shot 116_bram_reward
+key 1
+wait 5
+hold right 298
+key E
+wait 40
+shot 117_royal
+quests 2222 31 127
+state
+key J
+wait 5
+shot 118_journal
+key esc
+wait 5
+hold left 61
+key E
+wait 60
+expect 6
+key 2
+wait 150
+key 1
+wait 66
+shot 119_fight

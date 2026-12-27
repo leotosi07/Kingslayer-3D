@@ -13,6 +13,37 @@ void levelUp(State& s, Upgrade u) {
     if (u == Upgrade::Focus) s.focus++;
 }
 
+// ------------------------------------------------------------ misiones y cofres
+int questProgress(const State& s, Quest q) {
+    int n = q == CAPS_QUEST ? s.capCount() : q == HORSE_QUEST ? s.horse : q == SOLDIERS_QUEST ? s.soldiers : int(s.opened(STRONGBOX));
+    return std::min(n, questGoal(q));
+}
+int questGoal(Quest q) { return q == CAPS_QUEST ? CAPS_NEEDED : q == SOLDIERS_QUEST ? SOLDIERS_NEEDED : 1; }
+bool questReady(const State& s, Quest q) { return s.quests[q] == QuestState::Active && questProgress(s, q) >= questGoal(q); }
+bool finishQuest(State& s, Quest q) {
+    if (!questReady(s, q)) return false;
+    const QuestDef& d = QUEST_INFO[q];
+    s.quests[q] = QuestState::Done;
+    s.gold += d.gold;
+    s.xp += d.xp;
+    if (d.relic >= 0) s.relics |= 1 << d.relic;
+    return true;
+}
+bool openChest(State& s, int i) {
+    if (s.opened(i) || (i == KEY_CHEST && !s.hasKey())) return false;
+    const ChestDef& c = CHESTS[i];
+    s.chests |= 1 << i;
+    s.gold += c.gold;
+    s.potions = std::min(MAX_POTIONS, s.potions + c.potions);
+    if (c.relic >= 0) s.relics |= 1 << c.relic;
+    return true;
+}
+bool noteVictory(State& s, int enemy) {
+    if (enemy != SOLDIER_ID || s.quests[SOLDIERS_QUEST] != QuestState::Active || s.soldiers >= SOLDIERS_NEEDED) return false;
+    s.soldiers++;
+    return true;
+}
+
 // ------------------------------------------------------------ combate
 static Intent nextIntent(const Fight& f, Rng& r) {
     auto odds = ENEMIES[f.enemy].odds;
@@ -61,7 +92,7 @@ Round playRound(State& s, Fight& f, Act a, Rng& r) {
     o.act = a;
     o.intent = f.intent;
     f.energy -= energyCost(a);
-    if (a == Act::Potion) { s.potions--; o.healed = heal(s, s.maxHp() / 2); }
+    if (a == Act::Potion) { s.potions--; o.healed = heal(s, s.potionHeal()); }
     const bool skill = a == Act::Skill;
     o.enemyActs = !(skill && s.weapon == 0);
 
@@ -73,10 +104,10 @@ Round playRound(State& s, Fight& f, Act a, Rng& r) {
         bool miss = f.intent == Intent::Strike && r.unit() <= .2 && s.hp >= 20;
         o.playerHit = !o.dodged && !miss;
         if (o.playerHit) {
-            double d = intentDamage(f) * (.85 + r.unit() * .3) * (o.blocked ? .3 : 1);
+            double d = intentDamage(f) * (.85 + r.unit() * .3) * (!o.blocked ? 1 : s.has(SHIELD) ? .15 : .3);
             o.damageTaken = std::max(1, int(d + .5));
             s.hp -= o.damageTaken;
-            if (!o.blocked && f.intent == Intent::Venom) { o.poisoned = true; f.poison = 3; f.poisonPower = std::max(2, ENEMIES[f.enemy].damage * 35 / 100); }
+            if (!o.blocked && f.intent == Intent::Venom && !s.has(CLOAK)) { o.poisoned = true; f.poison = 3; f.poisonPower = std::max(2, ENEMIES[f.enemy].damage * 35 / 100); }
             if (!o.blocked && f.intent == Intent::Steal) { o.goldLost = std::min(s.gold, 8 + r.below(5)); s.gold -= o.goldLost; f.stolen += o.goldLost; }
         }
         if (o.dodged) f.counter = true;
@@ -92,10 +123,13 @@ Round playRound(State& s, Fight& f, Act a, Rng& r) {
         if (f.counter) d *= 1.5;
         f.counter = false;
         if (o.enemyActs && f.intent == Intent::Guard && !(skill && s.weapon == 2)) d *= .35;
+        if (s.has(COIN) && r.unit() < .12) { o.critical = true; d *= 2; }
         o.damageDealt = std::max(1, int(d + .5));
         f.enemyHp -= o.damageDealt;
         if (skill && s.weapon == 1) { f.enemyPoison = 3; f.enemyPoisonPower = std::max(2, int(power * .4)); }
-        if (skill && s.weapon == 3) o.healed = heal(s, o.damageDealt / 4);
+        int back = skill && s.weapon == 3 ? o.damageDealt / 4 : 0;
+        if (s.has(FANG)) back += std::max(1, o.damageDealt / 14);
+        if (back) o.healed = heal(s, back);
     }
     if (a == Act::Attack || a == Act::Block) f.energy = std::min(s.maxEnergy(), f.energy + 1);
 
@@ -117,29 +151,30 @@ void collectReward(State& s, const Fight& f) {
 void defeat(State& s) { s.hp = s.maxHp() / 2; s.gold -= s.gold / 2; }
 
 // ------------------------------------------------------------ tienda y minijuego
+int price(const State& s, int cost) { return s.quests[BOX_QUEST] == QuestState::Done ? cost * 9 / 10 : cost; }
 Buy buyHp(State& s) {
     if (s.hp >= s.maxHp()) return Buy::Max;
-    if (s.gold < 10) return Buy::NoGold;
-    s.gold -= 10;
+    if (s.gold < price(s, HEAL_COST)) return Buy::NoGold;
+    s.gold -= price(s, HEAL_COST);
     heal(s, 25);
     return Buy::Ok;
 }
 Buy buyPotion(State& s) {
     if (s.potions >= MAX_POTIONS) return Buy::Max;
-    if (s.gold < POTION_COST) return Buy::NoGold;
-    s.gold -= POTION_COST;
+    if (s.gold < price(s, POTION_COST)) return Buy::NoGold;
+    s.gold -= price(s, POTION_COST);
     s.potions++;
     return Buy::Ok;
 }
 bool drinkPotion(State& s) {
     if (s.potions <= 0 || s.hp >= s.maxHp()) return false;
     s.potions--;
-    heal(s, s.maxHp() / 2);
+    heal(s, s.potionHeal());
     return true;
 }
 Buy buyWeapon(State& s) {
     if (s.weapon + 1 >= int(WEAPONS.size())) return Buy::Max;
-    int cost = WEAPONS[s.weapon + 1].cost;
+    int cost = price(s, WEAPONS[s.weapon + 1].cost);
     if (s.gold < cost) return Buy::NoGold;
     s.gold -= cost;
     s.weapon++;
@@ -164,8 +199,9 @@ bool applyPick(State& s, const std::array<int, 10>& nums, int guess) {
     return win;
 }
 
-// Una partida por linea: xp hp gold weapon strength vitality focus potions forest|fecha|nombre.
-// Las de la version 0.1 solo traen los cuatro primeros numeros; las lineas danadas se ignoran.
+// Una partida por linea: xp hp gold weapon strength vitality focus potions forest
+//                        chests relics caps horse soldiers mision1..mision4|fecha|nombre.
+// Las de la version 0.1 traen solo los 4 primeros numeros y las de la 0.2, los 9 primeros. Las lineas danadas se ignoran.
 std::vector<Save> readSaves(const std::string& path) {
     std::vector<Save> out;
     std::ifstream in(path);
@@ -185,6 +221,15 @@ std::vector<Save> readSaves(const std::string& path) {
             for (int i = 0; i < 4; i++) ok &= x[i] >= 0 && x[i] <= MAX_LEVEL;
             if (!ok) continue;
             t.strength = x[0]; t.vitality = x[1]; t.focus = x[2]; t.potions = x[3]; t.forest = x[4];
+            int y[5 + QUESTS], n = 0;
+            while (n < 5 + QUESTS && nums >> y[n]) n++;
+            if (n == 5 + QUESTS) {
+                static const int top[5] = {(1 << CHESTS.size()) - 1, (1 << RELICS) - 1, (1 << CAPS_TOTAL) - 1, 1, SOLDIERS_NEEDED};
+                for (int i = 0; i < n; i++) ok &= y[i] >= 0 && y[i] <= (i < 5 ? top[i] : int(QuestState::Done));
+                if (!ok) continue;
+                t.chests = y[0]; t.relics = y[1]; t.caps = y[2]; t.horse = y[3]; t.soldiers = y[4];
+                for (int i = 0; i < QUESTS; i++) t.quests[i] = QuestState(y[5 + i]);
+            }
         }
         s.when = line.substr(a + 1, b - a - 1);
         s.state.name = line.substr(b + 1);
@@ -198,9 +243,13 @@ bool writeSaves(const std::string& path, const std::vector<Save>& saves) {
     std::string tmp = path + ".tmp";
     {
         std::ofstream o(tmp, std::ios::trunc);
-        for (auto& s : saves)
+        for (auto& s : saves) {
             o << s.state.xp << ' ' << s.state.hp << ' ' << s.state.gold << ' ' << s.state.weapon << ' ' << s.state.strength << ' ' << s.state.vitality
-              << ' ' << s.state.focus << ' ' << s.state.potions << ' ' << s.state.forest << '|' << s.when << '|' << s.state.name << '\n';
+              << ' ' << s.state.focus << ' ' << s.state.potions << ' ' << s.state.forest
+              << ' ' << s.state.chests << ' ' << s.state.relics << ' ' << s.state.caps << ' ' << s.state.horse << ' ' << s.state.soldiers;
+            for (QuestState q : s.state.quests) o << ' ' << int(q);
+            o << '|' << s.when << '|' << s.state.name << '\n';
+        }
         o.flush();
         if (!o) return false;
     }

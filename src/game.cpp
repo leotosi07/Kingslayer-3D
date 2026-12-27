@@ -10,6 +10,30 @@ static constexpr int FEET = 186, NEAR_FEET = 203, PANEL = 222;
 static constexpr u32 CREAM = 0xFFF6EFD5, GOLDC = 0xFFFFD76A, DIM = 0xFF9C93B8, INK = 0xFF120D1C, REDC = 0xFFFF6A5A, GREEN = 0xFF8BE08A;
 enum Frame { IDLE = 0, WALK = 6, ATTACK = 6, HURT = 13, DODGE = 15, DEATH = 18, DEAD = 22, GUARD = 23 };  // WALK solo en las hojas chicas
 static constexpr double FOREST_X[FOREST.size()] = {1380, 1190, 1000, 660, 490, 320, 112};  // donde espera cada enemigo
+static constexpr double FOLK_X[3] = {180, 440, 668};                    // Elda, Tom y Bram en el pueblo
+static constexpr double TOWN_CHEST[2] = {590, 1144};                    // ruinas y murallas
+static constexpr double FOREST_CHEST[5] = {1335, 1140, 612, 410, 262};  // cofres 2 a 6
+static constexpr double CAP_X[CAPS_TOTAL] = {1282, 1086, 950, 740, 562, 212}, HORSE_X = 458;  // cada cosa queda detras de un enemigo
+enum Prop { P_CHEST, P_CHEST_OPEN, P_BOX, P_BOX_OPEN, P_CAP, P_HORSE };
+
+struct Lines { const char *ask, *wait, *thanks, *after; };
+static const Lines TALK[QUESTS] = {
+    {"My herbs are running out, dear, and half the town is sick. Golden caps grow along the forest trail. Bring me five and I will teach you to brew stronger potions.",
+     "Look for the golden glow at the foot of the trees. I need five caps.",
+     "Beautiful! With these I can cure everyone. Take my herbs and mix them in your potions. They will heal you much more.",
+     "The children are getting better thanks to you. Be careful out there, dear."},
+    {"We ran away from the forest when the wolves came, and I dropped my wooden horse. My dad carved it. Could you look for it?",
+     "It is brown with a red mane. We were hiding near the spiders when I dropped it...",
+     "You found him! Take my lucky coin. Dad said that it always lands on the good side.",
+     "Dad would have liked you. Are you going to fight the king? For real?"},
+    {"I served Arthur for twenty years. Now my brothers guard that dungeon, cursed, neither alive nor dead. Give rest to five of them. I cannot do it with this leg.",
+     "They were good men. Do not hate them. Just let them rest.",
+     "I felt it, like a weight that goes away. Take my shield and learn to block like the old guard.",
+     "Watch his shoulders. When the king lifts the sword with both hands, do not stand in front of him."},
+    {"Goblins took my strongbox into the forest! All my savings are in it. If you bring it back, you will have a discount here for the rest of your life.",
+     "It is a gray box with gold bands. They cannot open it, so it has to be on the trail.",
+     "My strongbox! And nothing is missing! From today everything costs you ten percent less.",
+     "My favorite customer! Everything is ten percent off for you."}};
 static const char* ARMOR[4] = {"cloth tunic", "leather armor", "chain and steel", "royal plate"};
 
 static const char* INTRO[3] = {
@@ -18,14 +42,14 @@ static const char* INTRO[3] = {
     "You arrive in a town called Camelot, where you can only see a small store, ruined houses, and a huge castle. You can feel an evil energy emanating from it. You start investigating and find out that King Arthur has gone mad. He killed his closest friend Merlin and has the entire population terrified."};
 
 Game::Game(const std::string& dir, const std::string& save, unsigned seed) : savePath(save), rng(seed), fx(seed + 1) {
-    const std::pair<const char*, Image*> flat[] = {{"sky", &sky}, {"hills", &hills}, {"forest_far", &forestFar}, {"icons", &icons}, {"logo", &logo}};
+    const std::pair<const char*, Image*> flat[] = {{"sky", &sky}, {"hills", &hills}, {"forest_far", &forestFar}, {"icons", &icons}, {"logo", &logo}, {"portraits", &portraits}, {"relics", &relicIcons}};
     for (auto& [name, img] : flat) if (!loadPng(dir + "/" + name + ".png", *img)) error += std::string(name) + " ";
     const std::pair<const char*, Texture*> lit[] = {
         {"town", &town}, {"store", &store}, {"counter", &counter}, {"dungeon", &dungeon}, {"battle_dungeon", &battleDungeon},
         {"battle_throne", &battleThrone}, {"shopkeeper", &shopkeeper}, {"hero_rod", &heroes[0]}, {"hero_dagger", &heroes[1]},
         {"hero_axe", &heroes[2]}, {"hero_sword", &heroes[3]}, {"forest", &forest}, {"battle_forest", &battleForest}, {"battle_den", &battleDen},
         {"hero_rod_small", &heroesSmall[0]}, {"hero_dagger_small", &heroesSmall[1]}, {"hero_axe_small", &heroesSmall[2]},
-        {"hero_sword_small", &heroesSmall[3]}};
+        {"hero_sword_small", &heroesSmall[3]}, {"elda", &folk[0]}, {"tom", &folk[1]}, {"bram", &folk[2]}, {"props", &props}};
     for (auto& [name, tex] : lit) if (!tex->load(dir, name, tex == &town || tex == &forest || tex == &battleForest || tex == &battleDen)) error += std::string(name) + " ";
     static const char* files[ENEMIES.size()] = {"skeleton", "soldier", "king", "goblin", "spider", "wolf", "great_wolf"};
     for (int i = 0; i < int(ENEMIES.size()); i++) {
@@ -61,7 +85,7 @@ void Game::enter(Scene s) {
     from = scene;
     scene = s;
     sel = 0; page = 0; walkTo = -1; walkAction = -1; walking = false; shake = 0;
-    parts.clear(); popups.clear();
+    parts.clear(); popups.clear(); talk = -1;
     if (s != Scene::Lose && s != Scene::Win) hpShown = st.hp;
     switch (s) {
     case Scene::Name: nameBuf.clear(); nameError.clear(); break;
@@ -149,7 +173,7 @@ void Game::tick(const Input& input, Canvas& canvas) {
     if (shown != Overlay::None) {
         sel = keepSel;
         c->rect(0, 0, Canvas::W, Canvas::H, INK, 150);
-        if (shown == Overlay::Pause) pauseOverlay(); else slotsOverlay();
+        if (shown == Overlay::Pause) pauseOverlay(); else if (shown == Overlay::Journal) journalOverlay(); else slotsOverlay();
     }
 
     if (toastT) {
@@ -274,6 +298,111 @@ void Game::slotsOverlay() {
         notify("Game loaded!");
         play(Sfx::Buy);
         go(Scene::Store);
+    }
+}
+
+// ------------------------------------------------------------ misiones, cofres y diario
+void Game::journalOverlay() {
+    c->frame(24, 10, 432, 250, 0xFF1D1533, 0xFFB58A45);
+    c->text(240, 14, "Journal", GOLDC, Canvas::Title, 1);
+    int y = 40;
+    for (int i = 0; i < QUESTS; i++, y += 20) {
+        const Quest q = Quest(i);
+        const QuestState s = st.quests[i];
+        c->frame(34, y, 412, 18, s == QuestState::Done ? 0xFF22402F : 0xFF2A2145, 0xFF5C4F80);
+        if (s == QuestState::New) { c->text(42, y + 2, i == BOX_QUEST ? "The shopkeeper looks worried" : "Somebody in town needs help", DIM); continue; }
+        c->text(42, y + 2, QUEST_INFO[i].title, s == QuestState::Done ? GREEN : CREAM);
+        c->text(438, y + 2, s == QuestState::Done ? "Done" : questReady(st, q) ? std::string("Go back to ") + QUEST_INFO[i].giver : std::to_string(questProgress(st, q)) + " / " + std::to_string(questGoal(q)),
+                s == QuestState::Done ? GREEN : GOLDC, Canvas::Small, 2);
+    }
+    int found = 0;
+    for (int i = 0; i < int(CHESTS.size()); i++) found += st.opened(i);
+    c->text(42, 124, "Relics", GOLDC, Canvas::Bold);
+    c->text(438, 124, "Chests: " + std::to_string(found) + " / " + std::to_string(CHESTS.size()), CREAM, Canvas::Small, 2);
+    for (int i = 0; i < RELICS; i++) {
+        int x = 34 + i % 2 * 208, by = 140 + i / 2 * 33;
+        const bool own = st.has(Relic(i));
+        c->frame(x, by, 204, 31, 0xFF17112A, own ? 0xFFB58A45 : 0xFF3D3260);
+        if (own) c->sprite(relicIcons, i * 32, 0, 32, 32, x + 1, by); else c->text(x + 17, by + 6, "?", DIM, Canvas::Title, 1);
+        c->text(x + 37, by + 2, own ? RELIC_INFO[i].name : "Not found", own ? CREAM : DIM, Canvas::Bold);
+        if (own) c->text(x + 37, by + 15, RELIC_INFO[i].effect, DIM);
+    }
+    c->text(344, 218, "J or Esc: back", DIM, Canvas::Small, 1);
+    if (key('J') || key(VK_ESCAPE) || in->click) { overlay = Overlay::None; play(Sfx::Select); }
+}
+
+void Game::prop(int f, double x, bool flip) {
+    cast.push_back({&props, f * 48, 0, 48, 40, int(std::floor(x)) - 24, FEET - 39, FEET - 4, flip, 0, f == P_CAP ? 6 : 13});
+}
+void Game::bubble(int q, double x, int y) {
+    const bool ready = questReady(st, Quest(q));
+    if (st.quests[q] == QuestState::New || ready) c->text(int(x), y + int(std::sin(time * .1) * 2), ready ? "?" : "!", ready ? GREEN : GOLDC, Canvas::Title, 1);
+}
+void Game::chestSpot(std::vector<Spot>& spots, int i, double x, int action) {
+    if (!st.opened(i)) spots.push_back({x, i == STRONGBOX ? "Take the strongbox" : i == KEY_CHEST && !st.hasKey() ? "Royal chest (locked)" : "Open the chest", action});
+}
+void Game::takeChest(int i) {
+    const int gold = st.gold, potions = st.potions;
+    if (!openChest(st, i)) { play(Sfx::Deny); say("The royal seal is locked. Maybe the key to the castle opens it too."); return; }
+    const double x = hx - cam;
+    burst(x, 172, GOLDC, 34, 1.8);
+    if (i == STRONGBOX) { play(Sfx::Buy); say("A heavy box with the seal of the store. The shopkeeper will want to see this."); notify("You recover the strongbox"); return; }
+    std::string got;
+    auto add = [&](const std::string& s) { got += (got.empty() ? "" : ", ") + s; };
+    if (st.gold > gold) add(std::to_string(st.gold - gold) + " gold");
+    if (st.potions > potions) add(st.potions - potions == 1 ? "a potion" : std::to_string(st.potions - potions) + " potions");
+    const int r = CHESTS[i].relic;
+    if (r >= 0) { add(RELIC_INFO[r].name); notify(std::string("Relic: ") + RELIC_INFO[r].name); }
+    play(r >= 0 ? Sfx::Level : Sfx::Coin);
+    say("You open the chest and find: " + (got.empty() ? "potions, but you cannot carry more" : got) + "." + (r >= 0 ? std::string(" From now on ") + RELIC_INFO[r].effect + "." : ""));
+}
+void Game::startTalk(int q) {
+    talk = q; paid = false; sel = 0; msgT = 0;
+    if (finishQuest(st, Quest(q))) {
+        paid = true;
+        speech = TALK[q].thanks;
+        play(Sfx::Level);
+        const QuestDef& d = QUEST_INFO[q];
+        msg = "Reward: " + (d.relic >= 0 ? std::string(RELIC_INFO[d.relic].name) + " (" + RELIC_INFO[d.relic].effect + "), " : "") + (d.gold ? std::to_string(d.gold) + " gold, " : "") + std::to_string(d.xp) + " xp" + (q == BOX_QUEST ? ", 10% discount" : "");
+    } else {
+        speech = st.quests[q] == QuestState::New ? TALK[q].ask : st.quests[q] == QuestState::Active ? TALK[q].wait : TALK[q].after;
+        msg = st.quests[q] == QuestState::Done ? "" : std::string(QUEST_INFO[q].title) + (st.quests[q] == QuestState::Active ? ":  " + std::to_string(questProgress(st, Quest(q))) + " / " + std::to_string(questGoal(Quest(q))) : "");
+    }
+}
+bool Game::levelChoice() {  // mejora al subir de nivel; falso si no hay ninguna pendiente
+    if (!canLevelUp(st)) return false;
+    int k = row({"Strength: +15% damage", "Vitality: +25 max hp", "Focus: +1 energy"});
+    if (k >= 0) {
+        levelUp(st, Upgrade(k));
+        hpShown = st.hp;
+        play(Sfx::Level);
+        say("You are now level " + std::to_string(st.level()) + ".");
+    }
+    return true;
+}
+void Game::talkBox() {  // charla con un vecino: retrato, texto y respuestas
+    const int q = talk;
+    c->frame(40, 46, 400, 66, 0xFF17112A, 0xFFB58A45, 240);
+    c->frame(46, 52, 54, 54, 0xFF3A2E5C, 0xFF5E4030);
+    c->sprite(portraits, q * 48, 0, 48, 48, 49, 57);
+    c->text(108, 50, QUEST_INFO[q].giver, GOLDC, Canvas::Bold);
+    c->paragraph(108, 64, 324, speech, CREAM, size_t(msgT) * 2);
+    if (levelChoice()) { c->text(240, 114, "Level up!  Choose an improvement", GOLDC, Canvas::Title, 1); return; }
+    if (size_t(msgT) * 2 < speech.size() && accept()) { msgT = 1000; return; }  // primero se completa el texto
+    int k;
+    if (st.quests[q] == QuestState::New) {
+        k = row({"I will help you", "Not now"});
+        if (k == 0) {
+            st.quests[q] = QuestState::Active;
+            if (questReady(st, Quest(q))) { startTalk(q); return; }  // ya lo tenia
+            play(Sfx::Buy);
+            notify("New quest  -  J: journal");
+        }
+    } else k = row({paid ? "Thank you" : "Goodbye"});
+    if (k >= 0 || key(VK_ESCAPE)) {
+        talk = -1; sel = 0;
+        if (k != 0 || st.quests[q] != QuestState::Active) play(Sfx::Select);
+        say(scene == Scene::Store ? "What else do you need?" : "You are in the town entrance.");
     }
 }
 
@@ -440,9 +569,15 @@ int Game::walk(double minX, double maxX, const std::vector<Spot>& spots) {
         else { play(Sfx::Deny); say(st.potions ? "You are not hurt." : "You have no potions. The store sells them."); }
     }
 
+    bool book = over(8 + fw, 42, 66, 17), ready = false;
+    for (int i = 0; i < QUESTS; i++) ready |= questReady(st, Quest(i));
+    c->frame(8 + fw, 42, 66, 17, book ? 0xFF7A2156 : 0xFF17112A, ready ? GREEN : 0xFF5E4030, 225);
+    c->text(41 + fw, 44, "Journal [J]", ready ? GREEN : CREAM, Canvas::Small, 1);
+    if (key('J') || (book && in->click)) { overlay = Overlay::Journal; walkTo = -1; play(Sfx::Select); return -1; }
+
     int d = (in->down[VK_RIGHT] || in->down['D']) - (in->down[VK_LEFT] || in->down['A']);
     if (d) walkTo = -1;
-    else if (in->click && in->my < PANEL && !drink) {
+    else if (in->click && in->my < PANEL && !drink && !book) {
         walkTo = std::clamp(in->mx + cam, minX, maxX - 14);
         walkAction = -1;
         for (auto& s : spots) if (std::abs(s.x - walkTo) < 26) { walkTo = s.x; walkAction = s.action; }
@@ -467,14 +602,26 @@ int Game::walk(double minX, double maxX, const std::vector<Spot>& spots) {
 void Game::townScene() {
     cam = std::clamp(hx - 240, 0.0, double(town.w - 480));
     int k = int(cam);
-    walker(heroesSmall[st.weapon], walking, hx - k, left);
+    for (int i = 0; i < 2; i++) if (std::abs(TOWN_CHEST[i] - k - 240) < 270) prop(st.opened(i) ? P_CHEST_OPEN : P_CHEST, TOWN_CHEST[i] - k, i == 1);
+    for (int i = 0; i < 3; i++) if (std::abs(FOLK_X[i] - k - 240) < 270) {
+        cast.push_back({&folk[i], (time + i * 23) / 13 % 6 * SW, 0, SW, SH, int(FOLK_X[i]) - k - SW / 2, FEET - 90, FEET - 2, hx < FOLK_X[i], 0, 14});
+    }
+    walker(heroesSmall[st.weapon], walking && talk < 0, hx - k, left);
     drawTown(cam, PANEL);
+    static const int above[3] = {122, 131, 118};
+    if (talk < 0) for (int i = 0; i < 3; i++) bubble(i, FOLK_X[i] - k, above[i]);
     if (time % 9 == 0) parts.push_back({307.0 - k, 44, .15, -.35, 0, 70, 0xFF6A4F80});
     drawParticles();
     panel();
-    c->text(240, 253, "A / D or arrows: walk    E: enter    or click where you want to go", DIM, Canvas::Small, 1);
+    if (talk < 0) c->text(240, 253, "A / D or arrows: walk    E: enter or talk    or click where you want to go", DIM, Canvas::Small, 1);
     hud();
-    int a = walk(14, town.w, {{34, "Go to the forest", 3}, {267, "Go to store", 0}, {745, "Go to dungeon", 1}, {1040, st.hasKey() ? "Fight King" : "Castle gate (locked)", 2}});
+    if (talk >= 0) { talkBox(); return; }
+    std::vector<Spot> spots{{34, "Go to the forest", 3}, {267, "Go to store", 0}, {745, "Go to dungeon", 1}, {1040, st.hasKey() ? "Fight King" : "Castle gate (locked)", 2}};
+    for (int i = 0; i < 3; i++) spots.push_back({FOLK_X[i] - 20, std::string("Talk to ") + QUEST_INFO[i].giver, 10 + i});
+    for (int i = 0; i < 2; i++) chestSpot(spots, i, TOWN_CHEST[i], 20 + i);
+    int a = walk(14, town.w, spots);
+    if (a >= 20) takeChest(a - 20);
+    else if (a >= 10) { hx = FOLK_X[a - 10] - 32; left = false; walking = false; startTalk(a - 10); }  // de frente al vecino
     if (a == 0) go(Scene::Store);
     if (a == 1) go(Scene::Dungeon);
     if (a == 2 && st.hasKey()) beginFight(KING_ID, -1);
@@ -490,9 +637,21 @@ void Game::forestScene() {
     hx = std::max(hx, stop);
     cam = std::clamp(hx - 240, 0.0, double(forest.w - 480));
     int k = int(cam);
+    auto seenAt = [&](double x) { return std::abs(x - k - 240) < 270; };
+    Mood m = forestMood(k);
+    for (int i = 0; i < 5; i++) {
+        const int id = i + 2;
+        if (!seenAt(FOREST_CHEST[i])) continue;
+        if (id != STRONGBOX) prop(st.opened(id) ? P_CHEST_OPEN : P_CHEST, FOREST_CHEST[i] - k, true); else if (!st.opened(id)) prop(P_BOX, FOREST_CHEST[i] - k, true);
+    }
+    for (int i = 0; i < CAPS_TOTAL; i++) if (!(st.caps >> i & 1) && seenAt(CAP_X[i])) {
+        prop(P_CAP, CAP_X[i] - k);
+        m.torches.push_back({float(CAP_X[i] - k), 172, 48, .8f, {1.6f, 1.0f, .3f}, false});
+    }
+    if (!st.horse && seenAt(HORSE_X)) prop(P_HORSE, HORSE_X - k);
     for (int i = 0; i < int(FOREST.size()); i++) if (!st.cleared(i) && FOREST_X[i] - k < 560) walker(enemiesSmall[FOREST[i]], false, FOREST_X[i] - k, false);
     walker(heroesSmall[st.weapon], walking, hx - k, left);
-    drawForest(forest, woods, forestMood(k), k, int(k * .35));
+    drawForest(forest, woods, m, k, int(k * .35));
     if (time % 14 == 0) parts.push_back({fx.unit() * 480, 90 + fx.unit() * 90, fx.unit() * .5 - .25, fx.unit() * .3 - .15, 0, 90, 0xFFD8F27A});  // luciernagas
     drawParticles();
     panel();
@@ -502,7 +661,20 @@ void Game::forestScene() {
     std::vector<Spot> spots{{1545, "Go to town entrance", 0}};
     if (next_ < 0 || next_ > 2) spots.push_back({CAMP, rested ? "The fire has gone out" : "Rest by the fire", 1});
     if (next_ >= 0) spots.push_back({stop + 6, std::string("Fight ") + ENEMIES[FOREST[next_]].name + " (Lv " + std::to_string(ENEMIES[FOREST[next_]].level) + ")", 2});
+    for (int i = 0; i < 5; i++) if (FOREST_CHEST[i] >= stop) chestSpot(spots, i + 2, FOREST_CHEST[i], 10 + i);
+    for (int i = 0; i < CAPS_TOTAL; i++) if (CAP_X[i] >= stop && !(st.caps >> i & 1)) spots.push_back({CAP_X[i], "Pick the golden cap", 20 + i});
+    if (HORSE_X >= stop && !st.horse) spots.push_back({HORSE_X, "Pick up the wooden horse", 30});
     int a = walk(stop, forest.w, spots);
+    if (a >= 10 && a < 20) takeChest(a - 8);
+    if (a >= 20 && a < 30) {
+        st.caps |= 1 << (a - 20);
+        burst(hx - k, 178, GOLDC, 20, 1.3);
+        play(Sfx::Coin);
+        notify("Golden caps: " + std::to_string(std::min(st.capCount(), CAPS_NEEDED)) + " / " + std::to_string(CAPS_NEEDED));
+        say(st.quests[CAPS_QUEST] == QuestState::New ? "A golden cap, warm to the touch. Somebody in town may know what it is for."
+            : questReady(st, CAPS_QUEST) ? "You have enough golden caps. Elda is waiting for them in town." : "You put the golden cap in your bag.");
+    }
+    if (a == 30) { st.horse = 1; play(Sfx::Coin); notify("You find a wooden horse"); say(st.quests[HORSE_QUEST] == QuestState::New ? "A small wooden horse with a red mane. Some child must be missing it." : "A wooden horse with a red mane. Tom will be happy!"); }
     if (a == 0) go(Scene::Town);
     if (a == 1) {
         if (rested) { play(Sfx::Deny); say("Only warm ashes are left. The fire will burn again after you visit the town."); }
@@ -557,8 +729,10 @@ void Game::storeScene() {
     c->text(244, 8, std::string("You: ") + WEAPONS[st.weapon].name + " (power " + std::to_string(WEAPONS[st.weapon].power) + "), " + ARMOR[st.weapon], CREAM);
     c->text(244, 22, more ? std::string("Next: ") + WEAPONS[st.weapon + 1].name + " (power " + std::to_string(WEAPONS[st.weapon + 1].power) + "), " + ARMOR[st.weapon + 1] : "Nothing better to buy", more ? GREEN : DIM);
     if (key(VK_ESCAPE)) { overlay = Overlay::Pause; sel = 0; return; }
-    int k = menu({"Heal 25 hp (10 g)", "Potion (" + std::to_string(POTION_COST) + " g)  " + std::to_string(st.potions) + "/" + std::to_string(MAX_POTIONS),
-                  more ? "Buy weapon (" + std::to_string(WEAPONS[st.weapon + 1].cost) + " g)" : "Buy weapon (none)", "Go to town entrance"}, 8, 249, 113, 17, 4, false);
+    if (talk < 0) bubble(BOX_QUEST, 318, 62);
+    if (talk >= 0) { talkBox(); return; }
+    int k = menu({"Heal 25 hp (" + std::to_string(price(st, HEAL_COST)) + " g)", "Potion (" + std::to_string(price(st, POTION_COST)) + " g)  " + std::to_string(st.potions) + "/" + std::to_string(MAX_POTIONS),
+                  more ? "Weapon (" + std::to_string(price(st, WEAPONS[st.weapon + 1].cost)) + " g)" : "Weapon (none)", "Talk", "Go to town"}, 7, 249, 90, 17, 4, false);
     if (k == 0) {
         int before = st.hp;
         Buy b = buyHp(st);
@@ -566,13 +740,14 @@ void Game::storeScene() {
         else { play(Sfx::Deny); say(b == Buy::Max ? "You are not hurt." : "You do not have enough gold to buy hp."); }
     } else if (k == 1) {
         Buy b = buyPotion(st);
-        if (b == Buy::Ok) { popups.push_back({120, 100, "Potion", GREEN, 0}); play(Sfx::Coin); say("You buy a potion. It heals half of your health, even in the middle of a fight."); }
+        if (b == Buy::Ok) { popups.push_back({120, 100, "Potion", GREEN, 0}); play(Sfx::Coin); say("You buy a potion. It heals " + std::to_string(st.potionHeal()) + " hp, even in the middle of a fight."); }
         else { play(Sfx::Deny); say(b == Buy::Max ? "You cannot carry more potions." : "You do not have enough gold to buy a potion."); }
     } else if (k == 2) {
         Buy b = buyWeapon(st);
         if (b == Buy::Ok) { play(Sfx::Buy); upgraded = 90; popups.push_back({120, 92, ARMOR[st.weapon], GOLDC, 0}); say(std::string("You now have a ") + WEAPONS[st.weapon].name + ". New skill: " + WEAPONS[st.weapon].skill + ". " + WEAPONS[st.weapon].help); }
         else { play(Sfx::Deny); say(b == Buy::NoGold ? "You do not have enough gold to buy a weapon." : "You already have the most powerful weapon!"); }
-    } else if (k == 3) go(Scene::Town);
+    } else if (k == 3) startTalk(BOX_QUEST);
+    else if (k == 4) go(Scene::Town);
 }
 
 // ------------------------------------------------------------ combate
@@ -761,11 +936,11 @@ void Game::battleScene() {
         if (pt == 9) play(Sfx::Swing);
         if (skill && pt < IMPACT) parts.push_back({hX + fx.unit() * 40 - 20, 190 - fx.unit() * 80, 0, -.6, 0, 20, GOLDC});
         if (pt == IMPACT) {
-            bool big = skill || round.wasCounter;
+            bool big = skill || round.wasCounter || round.critical;
             enemyShown = std::max(0, enemyShown - round.damageDealt);
-            popups.push_back({338, 88, (round.wasCounter ? "Counter! -" : guarded ? "Guarded -" : "-") + std::to_string(round.damageDealt), big ? GOLDC : guarded ? BLUEC : 0xFFFFFFFF, 0});
+            popups.push_back({338, 88, (round.critical ? "Critical! -" : round.wasCounter ? "Counter! -" : guarded ? "Guarded -" : "-") + std::to_string(round.damageDealt), big ? GOLDC : guarded ? BLUEC : 0xFFFFFFFF, 0});
             if (skill) popups.push_back({338, 60, st.weapon == 0 ? "Stunned!" : WEAPONS[st.weapon].skill, GOLDC, -8});
-            if (skill && round.healed) { hpShown += round.healed; popups.push_back({150, 96, "+" + std::to_string(round.healed), GREEN, 0}); }
+            if (round.healed) { hpShown += round.healed; popups.push_back({150, 96, "+" + std::to_string(round.healed), GREEN, 0}); }
             burst(ENEMY_X - 8, 146, enemyId == SKELETON_ID ? 0xFFF6EFD5 : beastly && !guarded ? 0xFFE0412F : 0xFFFFC04A, big ? 40 : 24, big ? 2.6 : 1.9);
             shake = big ? 18 : 10; play(guarded ? Sfx::Block : Sfx::Hit);
         }
@@ -780,6 +955,7 @@ void Game::battleScene() {
             if (enemyId == KING_ID) { go(Scene::Win); pt = 74; }
             else {
                 collectReward(st, fight);
+                if (noteVictory(st, enemyId)) notify("Soldiers at rest: " + std::to_string(st.soldiers) + " / " + std::to_string(SOLDIERS_NEEDED));
                 if (forestSpot >= 0) st.forest |= 1 << forestSpot;
                 popups.push_back({240, 80, "+" + std::to_string(e.gold + fight.stolen) + " gold   +" + std::to_string(e.xp) + " xp", GOLDC, -60});
                 say(enemyId == GREAT_WOLF_ID ? "The Great Wolf falls. You take the key to the castle gate from its collar!"
@@ -817,14 +993,9 @@ void Game::battleScene() {
         if (pt < 20) { row({"", "", ""}, false); return; }
         if (canLevelUp(st)) {
             c->text(240, 104, "Level up!  Choose an improvement", GOLDC, Canvas::Title, 1);
-            int k = row({"Strength: +15% damage", "Vitality: +25 max hp", "Focus: +1 energy"});
-            if (k >= 0) {
-                levelUp(st, Upgrade(k));
-                hpShown = st.hp; pt = 0;
-                play(Sfx::Level);
-                burst(HERO_X, 150, GOLDC, 40, 2.4);
-                say("You are now level " + std::to_string(st.level()) + ".");
-            }
+            const int before = st.level();
+            levelChoice();
+            if (st.level() != before) { pt = 0; burst(HERO_X, 150, GOLDC, 40, 2.4); }
             return;
         }
         if (forestSpot >= 0) {
@@ -847,8 +1018,8 @@ void Game::battleScene() {
     const bool ready = phase == Phase::Menu;
     int k = menu({"Attack", "Block", "Dodge", w.skill, "Potion (" + std::to_string(st.potions) + ")", "Run"}, 7, 251, 75, 16, 3, false, ready, dim);
     if (!ready) return;
-    const std::string help[6] = {"Hit with your " + std::string(w.name) + ". +1 energy", "Take a third of the damage. No poison or theft. +1 energy", "Avoid an attack and prepare a stronger blow. -1 energy",
-        std::string(w.help) + " -2 energy", "Recover half of your health before the enemy acts", forestSpot >= 0 ? "Go back to the trail. The enemy recovers" : "Escape. The enemy recovers"};
+    const std::string help[6] = {"Hit with your " + std::string(w.name) + ". +1 energy", st.has(SHIELD) ? "Take very little damage. No poison or theft. +1 energy" : "Take a third of the damage. No poison or theft. +1 energy", "Avoid an attack and prepare a stronger blow. -1 energy",
+        std::string(w.help) + " -2 energy", "Recover " + std::to_string(st.potionHeal()) + " hp before the enemy acts", forestSpot >= 0 ? "Go back to the trail. The enemy recovers" : "Escape. The enemy recovers"};
     c->text(10, PANEL + 14, help[sel], DIM);
     if (k >= 0 && k < 5) beginRound(acts[k]);
     else if (k == 5) go(forestSpot >= 0 ? Scene::Forest : Scene::Town);

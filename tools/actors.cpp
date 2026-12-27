@@ -32,7 +32,7 @@ struct Frame {
 };
 
 // ------------------------------------------------------------ materiales
-enum Mat { SKIN, HAIR, BEARD, CLOTH, PANTS, RED, WINE, GREEN, APRON, LEATHER, BOOT, STEEL, DSTEEL, GOLD, CHAIN, BONE, RUST, WOOD, FUR, DARK, GEM, WHITE, PLUME, RAG, GSKIN, PELT, PELTD, SHELL, SHELLD, EYE, MATS };
+enum Mat { SKIN, HAIR, BEARD, CLOTH, PANTS, RED, WINE, GREEN, APRON, LEATHER, BOOT, STEEL, DSTEEL, GOLD, CHAIN, BONE, RUST, WOOD, FUR, DARK, GEM, WHITE, PLUME, RAG, GSKIN, PELT, PELTD, SHELL, SHELLD, EYE, TEAL, MUSTARD, LEAF, GLOW, MATS };
 struct MatDef { u32 c; float rough, metal, sss, emis; };
 static const MatDef DEF[MATS] = {
     {0xF0B088, .48f, 0, 1, 0}, {0x8A4F2A, .5f, 0, .3f, 0}, {0xC4C6D2, .7f, 0, .4f, 0}, {0x3C6CC8, .85f, 0, .25f, 0},
@@ -41,7 +41,8 @@ static const MatDef DEF[MATS] = {
     {0x565A78, .34f, .9f, 0, 0}, {0xE9B044, .22f, 1, 0, 0}, {0x7F8AA0, .42f, .85f, 0, 0}, {0xDCCFAE, .52f, 0, .6f, 0},
     {0x9A6242, .68f, .4f, 0, 0}, {0x7A4A2A, .62f, 0, 0, 0}, {0xF2EEE6, .9f, 0, .5f, 0}, {0x1C1626, .8f, 0, 0, 0},
     {0xFF4A38, .15f, 0, 0, .9f}, {0xF6F2EA, .4f, 0, .3f, 0}, {0xD8343C, .8f, 0, .5f, 0}, {0x5A4660, .92f, 0, .25f, 0},
-    {0x7FA24A, .5f, 0, .9f, 0}, {0x8C8698, .8f, 0, .3f, 0}, {0x4A4560, .8f, 0, .25f, 0}, {0x5B3F66, .3f, .1f, .15f, 0}, {0x2E2238, .28f, .1f, .1f, 0}, {0xFFD34A, .2f, 0, 0, 1}};
+    {0x7FA24A, .5f, 0, .9f, 0}, {0x8C8698, .8f, 0, .3f, 0}, {0x4A4560, .8f, 0, .25f, 0}, {0x5B3F66, .3f, .1f, .15f, 0}, {0x2E2238, .28f, .1f, .1f, 0}, {0xFFD34A, .2f, 0, 0, 1},
+    {0x3F8088, .85f, 0, .25f, 0}, {0xD9A03A, .85f, 0, .25f, 0}, {0x5FA84A, .6f, 0, .7f, 0}, {0xFFB53A, .4f, 0, .6f, .85f}};
 
 // ------------------------------------------------------------ formas (distancia con signo)
 enum Shape { CONE, ELL, BOX, RING, CUP, CAPE, BLADE, AXE, SHIELD };
@@ -162,7 +163,7 @@ struct Model {
 };
 
 // ------------------------------------------------------------ poses
-enum Kind { HERO, SKELETON, SOLDIER, KING, SHOPKEEPER, GOBLIN, SPIDER, WOLF, GREAT_WOLF };
+enum Kind { HERO, SKELETON, SOLDIER, KING, SHOPKEEPER, ELDA, TOM, BRAM, GOBLIN, SPIDER, WOLF, GREAT_WOLF };
 struct Pose {
     float lt = 20, ls = -4, rt = -17, rs = -30;        // piernas izquierda (lejos) y derecha (cerca): muslo, pantorrilla
     float ru = -4, rf = 58, ra = 20, w = 122, wz = 4;   // brazo derecho con arma, apertura, angulo del arma
@@ -209,9 +210,10 @@ static void weapon(Model& m, int w, V hand, V dir, V flat) {
 static float weaponReach(int w) { static const float r[6] = {49, 28, 41, 54, 46, 64}; return r[w]; }
 
 static Grip build(Model& m, Kind k, int tier, const Pose& p, bool armed = true) {
-    const bool hero = k == HERO, skel = k == SKELETON, sold = k == SOLDIER, king = k == KING, shop = k == SHOPKEEPER, gob = k == GOBLIN;
+    const bool hero = k == HERO, skel = k == SKELETON, sold = k == SOLDIER, king = k == KING, shop = k == SHOPKEEPER, gob = k == GOBLIN, elda = k == ELDA, tom = k == TOM, bram = k == BRAM, folk = elda || tom || bram;
     const bool plate = (hero && tier == 3) || sold || king, mail = hero && tier == 2, hide = hero && tier == 1;
     const Mat metal = king ? DSTEEL : STEEL, SKIN = gob ? GSKIN : ::SKIN;
+    const Mat wear = elda ? TEAL : tom ? MUSTARD : bram ? RED : GREEN;  // ropa de los vecinos y del tendero
     const float T = 17, S = 16, U = 13.5f, F = 13;
 
     // Cadera a la altura que deja apoyado el pie mas bajo.
@@ -237,7 +239,7 @@ static Grip build(Model& m, Kind k, int tier, const Pose& p, bool armed = true) 
             m.cone(a0 - toe * 1.5f, a0 + toe * 6.5f + V{0, -1.6f, 0}, 1.7f, 1.2f, BONE, 1);
             continue;
         }
-        Mat thigh = plate ? metal : mail ? CHAIN : gob ? SKIN : PANTS, shin = plate || mail ? metal : gob ? SKIN : hide || shop || hero ? BOOT : metal;
+        Mat thigh = plate ? metal : mail ? CHAIN : gob ? SKIN : PANTS, shin = plate || mail ? metal : gob ? SKIN : hide || shop || folk || hero ? BOOT : metal;
         m.cone(h0, k0, 5.4f, 4.1f, thigh, 1.5f, plate ? TRIM : PLAIN);
         m.next();
         m.cone(lerp(k0, a0, .22f), a0, 4.3f, 3.2f, shin, 1.5f, king || (hero && tier == 3) ? TRIM : PLAIN);
@@ -248,12 +250,12 @@ static Grip build(Model& m, Kind k, int tier, const Pose& p, bool armed = true) 
     }
     // --- faldon: acompana a cada pierna
     if (!skel) {
-        Mat sk = hero ? (mail ? CHAIN : CLOTH) : sold ? RED : king ? WINE : gob ? RAG : GREEN;
-        float lenK = shop ? 1.15f : king ? 1.f : hero && tier == 3 ? .95f : .72f;
+        Mat sk = hero ? (mail ? CHAIN : CLOTH) : sold ? RED : king ? WINE : gob ? RAG : wear;
+        float lenK = elda ? 1.72f : tom ? .5f : shop ? 1.15f : king ? 1.f : hero && tier == 3 ? .95f : .72f;
         m.next();
         for (int s = -1; s <= 1; s += 2) {
             V kn = s < 0 ? lk : rk;
-            m.cone(H({0, 1.5f, 2.6f * s}), H({kn.x * lenK, kn.y * lenK, 3.6f * s}), 6.2f, 7.1f, sk, s < 0 ? 0 : 4.5f, king || (hero && tier == 3) ? HEM : PLAIN);
+            m.cone(H({0, 1.5f, 2.6f * s}), H({kn.x * lenK, kn.y * lenK, 3.6f * s}), 6.2f, elda ? 8.6f : 7.1f, sk, s < 0 ? 0 : 4.5f, king || (hero && tier == 3) ? HEM : PLAIN);
         }
         if (plate) { m.next(); for (int s = -1; s <= 1; s += 2) { Frame t = hip.at({2.5f, -2, 6.6f * s}).pitch((s < 0 ? p.lt : p.rt) * -.5f); m.ell(t, {5.2f, 6, 2.6f}, metal, 0, TRIM); } }
     } else {
@@ -270,8 +272,8 @@ static Grip build(Model& m, Kind k, int tier, const Pose& p, bool armed = true) 
         m.next(); m.cone(B({7, 11, 0}), B({5.8f, 23, 0}), 1.1f, 1.4f, BONE); 
         m.next(); m.cone(B({3.5f, 24.5f, -9}), B({3.5f, 24.5f, 9}), 1.2f, 1.2f, BONE); m.ell(torso.at({-3.5f, 21, 5}), {1, 4, 3}, BONE); m.ell(torso.at({-3.5f, 21, -5}), {1, 4, 3}, BONE);
     } else {
-        Mat top = hero ? (tier == 3 ? CLOTH : mail ? STEEL : hide ? LEATHER : CLOTH) : sold ? RED : king ? DSTEEL : gob ? LEATHER : GREEN;
-        Paint pt = hero ? (tier == 3 ? SURCOAT : hide ? STUDS : mail ? STUDS : WOVEN) : sold ? CROSS : king ? ROYAL : gob ? STUDS : PLAIN;
+        Mat top = hero ? (tier == 3 ? CLOTH : mail ? STEEL : hide ? LEATHER : CLOTH) : sold ? RED : king ? DSTEEL : gob ? LEATHER : wear;
+        Paint pt = hero ? (tier == 3 ? SURCOAT : hide ? STUDS : mail ? STUDS : WOVEN) : sold || bram ? CROSS : king ? ROYAL : gob ? STUDS : PLAIN;
         float fat = shop ? 1.28f : king || sold ? 1.06f : 1;
         m.ell(torso.at({0, 7, 0}), {6 * fat, 8.5f, 7 * fat}, top, 0, pt);
         m.ell(torso.at({.4f, 17.5f, 0}), {7 * fat, 9.5f, 9.4f * std::min(1.12f, fat)}, top, 5, pt);
@@ -280,6 +282,8 @@ static Grip build(Model& m, Kind k, int tier, const Pose& p, bool armed = true) 
         if (hero && tier < 3) { m.next(); m.ell(torso.at({2, 1, 8}), {2.4f, 2.8f, 2}, LEATHER); }
         if (hide) { m.next(); m.cone(B({6.6f, 22, -7}), B({6.6f, 5, 5}), 1.1f, 1.1f, BOOT); }
         if (shop) { m.next(); m.ell(torso.at({3.4f, 4, 0}), {7.4f, 17, 7.4f}, APRON); }
+        if (elda) { m.next(); m.cone(B({4.2f, 10, 0}), hip.out({4.6f, -23, 0}), 5.6f, 6.4f, APRON); m.next(); m.ring(torso.at({.6f, 24.4f, 0}).pitch(10), 5.6f, 7.6f, 2.2f, WINE, 1.2f, WOVEN); }
+        if (tom) { m.next(); for (int s = -1; s <= 1; s += 2) m.cone(B({5.4f, 23, 4.6f * s}), B({6.4f, 3, 4.2f * s}), 1.3f, 1.3f, LEATHER); }
     }
 
     // --- capa
@@ -342,6 +346,21 @@ static Grip build(Model& m, Kind k, int tier, const Pose& p, bool armed = true) 
             for (int i = 0; i < 8; i++) { float a = i * 45 * RAD; V q{std::cos(a) * 8.7f - .2f, 6.4f + std::cos(a) * .7f, std::sin(a) * 8}; m.cone(hd.out(q), hd.out(q * 1.08f + V{0, 6.4f, 0}), 1.8f, .55f, GOLD); }
             m.next(); m.ell(hd.at({9.2f, 6.6f, 0}), {1.2f, 1.7f, 1.6f}, GEM); m.cup(hd.at({-.2f, 5, 0}), {7.6f, 7, 7}, 0, WINE);
         }
+        if (elda) {  // panuelo, rodete y mechones grises
+            m.next(); m.ell(hd.at({-2.6f, -.6f, 0}), {6.6f, 8, 7.7f}, BEARD); m.cone(hd.out({4.6f, 6, 3.4f}), hd.out({5.4f, .5f, 6.4f}), 2.2f, 1, BEARD, 1.5f); m.cone(hd.out({4.6f, 6, -3.4f}), hd.out({5.4f, .5f, -6.4f}), 2.2f, 1, BEARD, 1.5f);
+            m.next(); m.ell(hd.at({-9.4f, 3.4f, 0}), {4.2f, 4.2f, 4.2f}, BEARD);
+            m.next(); m.cup(hd.at({-1.4f, 2.4f, 0}).pitch(-20), {9.2f, 8.4f, 8.6f}, .4f, WINE); m.ring(hd.at({-1.1f, 3.8f, 0}).pitch(-20), 9, 8.3f, .8f, WINE, 1.3f);
+        }
+        if (tom) {  // pelo revuelto
+            m.next(); m.cup(hd.at({-1.2f, 2, 0}).pitch(-16), {9, 8.6f, 8.3f}, -.6f, HAIR); m.ell(hd.at({-5.4f, -1, 0}), {4.4f, 6.2f, 6.4f}, HAIR, 2.5f);
+            m.cone(hd.out({5, 8, 3}), hd.out({9, 4.6f, 4.6f}), 2.6f, .7f, HAIR, 1.6f); m.cone(hd.out({5, 8.4f, -1}), hd.out({9.6f, 5.8f, -1}), 2.6f, .7f, HAIR, 1.6f);
+            m.cone(hd.out({-4, 8, 1}), hd.out({-9.5f, 12.5f, 3}), 2.8f, .5f, HAIR, 2); m.cone(hd.out({-7, 3, 2}), hd.out({-13, 4.5f, 4}), 3, .5f, HAIR, 2); m.cone(hd.out({-7, -2, 2}), hd.out({-12, -4, 4}), 2.8f, .5f, HAIR, 2);
+        }
+        if (bram) {  // pelo corto, barba tupida y parche
+            m.next(); m.cup(hd.at({-1.6f, 1.6f, 0}).pitch(-18), {8.8f, 8.6f, 8}, .2f, BEARD); m.ell(hd.at({-4.6f, -1.4f, 0}), {4, 6, 6.8f}, BEARD, 2);
+            m.next(); m.ell(hd.at({4.6f, -7, 0}), {4.8f, 4.6f, 6}, BEARD); m.cone(hd.out({5, -9, 0}), hd.out({5.6f, -14.5f, 0}), 4.2f, 1.6f, BEARD, 3); m.ell(hd.at({8, -3.4f, 2}), {1.6f, 1.2f, 2.8f}, BEARD, 1); m.ell(hd.at({8, -3.4f, -2}), {1.6f, 1.2f, 2.8f}, BEARD, 1);
+            m.next(); m.ell(hd.at({7, -.2f, 3.3f}), {1.6f, 2.4f, 2.3f}, DARK); m.cone(hd.out({7, 1.4f, 3.4f}), hd.out({-2, 6, 8}), .6f, .6f, DARK); m.cone(hd.out({7, 1.4f, 3}), hd.out({5, 6.6f, -4}), .6f, .6f, DARK);
+        }
         if (shop) {
             m.next(); m.ell(hd.at({3.2f, -5.4f, 0}), {5.6f, 4.8f, 6}, HAIR); m.ell(hd.at({7.6f, -3.2f, 2}), {1.8f, 1.3f, 2.8f}, HAIR, 1); m.ell(hd.at({7.6f, -3.2f, -2}), {1.8f, 1.3f, 2.8f}, HAIR, 1);
             m.next(); m.ell(hd.at({-4.6f, -1.6f, 0}), {4, 4.4f, 7.4f}, HAIR);
@@ -365,7 +384,7 @@ static Grip build(Model& m, Kind k, int tier, const Pose& p, bool armed = true) 
             m.next(); m.ell(Frame{h0}, {2.7f, 2.4f, 2.6f}, BONE, 0); m.cone(h0, h0 + fdir * 3.2f, 1.6f, 1.1f, BONE, 1);
             if (right) { m.next(); m.cup(Frame{s0 + V{0, -1, 1}}, {5.6f, 5.4f, 5.4f}, .4f, RUST); }
         } else {
-            Mat upM = plate ? metal : mail ? CHAIN : gob ? SKIN : shop ? GREEN : CLOTH, foM = plate || mail ? metal : shop || gob ? SKIN : hide ? LEATHER : SKIN, haM = plate || mail ? metal : hide ? BOOT : SKIN;
+            Mat upM = plate ? metal : mail ? CHAIN : gob ? SKIN : shop || folk ? wear : CLOTH, foM = plate || mail ? metal : elda ? wear : shop || gob || folk ? SKIN : hide ? LEATHER : SKIN, haM = plate || mail ? metal : hide ? BOOT : SKIN;
             m.cone(s0, e0, 4.6f, 3.6f, upM, 1.5f); m.cone(e0, lerp(e0, h0, .3f), 3.6f, 3.4f, upM, 1.5f);
             m.next(); m.cone(lerp(e0, h0, .25f), lerp(e0, h0, .95f), 3.4f, 2.7f, foM, 1, king || (hero && tier == 3) ? TRIM : PLAIN);
             if (hero && tier < 2) m.cone(lerp(e0, h0, .45f), lerp(e0, h0, .82f), 3.4f, 3.1f, tier ? BOOT : LEATHER, 0, BANDS);
@@ -383,7 +402,17 @@ static Grip build(Model& m, Kind k, int tier, const Pose& p, bool armed = true) 
         if (right) {
             V d = unit(torso.dir({0, 0, 0}) + hip.dir(swing(p.w, p.wz)));
             g = {h0 + fdir, d, weaponReach(king ? 5 : skel || gob ? 4 : sold ? 3 : tier)};
-            if (armed && !shop) weapon(m, king ? 5 : skel || gob ? 4 : sold ? 3 : tier, g.hand, d, hip.dir({.25f, 0, 1}));
+            if (elda) {  // canasta con hierbas
+                Frame c; c.o = g.hand + V{0, -9, 0};
+                m.next(); m.ring(Frame{g.hand + V{0, -5, 0}}.roll(90), 5.4f, 6, .8f, WOOD);
+                m.next(); m.cone(c.o + V{0, 2, 0}, c.o + V{0, -3, 0}, 6.6f, 5, WOOD, 0, BANDS);
+                m.next(); m.ell(c.at({2, 6, 2}), {3, 3.4f, 3}, LEAF); m.ell(c.at({-3, 6.4f, 0}), {3, 4, 3}, LEAF, 1); m.next(); m.ell(c.at({1, 7, -3}), {2.6f, 2, 2.6f}, GLOW);
+            }
+            if (bram) {  // muleta
+                V top = g.hand + V{-2, 9, 1}, foot{g.hand.x + 3, .8f, g.hand.z + 2};
+                m.next(); m.cone(top, foot, 1.5f, 1.3f, WOOD, 0, BANDS); m.next(); m.cone(top + V{-4, .5f, 0}, top + V{4, .5f, 0}, 1.9f, 1.9f, LEATHER);
+            }
+            if (armed && !shop && !folk) weapon(m, king ? 5 : skel || gob ? 4 : sold ? 3 : tier, g.hand, d, hip.dir({.25f, 0, 1}));
         } else if (sold) {
             Frame f = torso; f.o = h0 + V{3.6f, 0, -1}; f = f.pitch(-p.lean).yaw(-14);
             m.next(); m.add({SHIELD, f, {11, 18, 0}, {}, 0, 0, STEEL, 0, 0, CROSS, {}, 0});
@@ -760,7 +789,7 @@ static std::vector<Beast> beastPoses(Kind k) {
     return f;
 }
 
-static float sizeOf(Kind k) { return k == KING ? 1.17f : k == SOLDIER ? 1.05f : k == GOBLIN ? .92f : k == GREAT_WOLF ? 1.85f : k == WOLF ? 1.2f : k == SPIDER ? 1.5f : 1; }
+static float sizeOf(Kind k) { return k == KING ? 1.17f : k == SOLDIER ? 1.05f : k == GOBLIN ? .92f : k == TOM ? .7f : k == ELDA ? .9f : k == GREAT_WOLF ? 1.85f : k == WOLF ? 1.2f : k == SPIDER ? 1.5f : 1; }
 
 static bool beastSheet(const std::string& dir, const std::string& name, Kind k, bool small) {
     std::vector<Beast> f = beastPoses(k);
@@ -812,12 +841,106 @@ static bool smallSheet(const std::string& dir, const std::string& name, Kind k, 
     return write(dir, name, out);
 }
 
+// ------------------------------------------------------------ vecinos, cofres y objetos
+static Pose folkPose(Kind k, float t) {
+    Pose p = idle(t);
+    float c = std::sin(t * 6.2832f - .9f);
+    p.lt = 6; p.ls = 0; p.rt = -5; p.rs = -6; p.la = 14; p.ra = 14;
+    if (k == ELDA) { p.lean = 13 + c; p.head = -4 + c * 2; p.ru = 26 + c * 2; p.rf = 76 + c * 2; p.lu = 22; p.lf = 92; }
+    if (k == TOM) { p.lean = -2; p.head = -8 + c * 5; p.ru = -10 + c * 9; p.rf = 24 + c * 12; p.lu = -10 - c * 9; p.lf = 24 - c * 12; p.crouch = c * .9f + .6f; }
+    if (k == BRAM) { p.lean = 7; p.ru = 12; p.rf = 62 + c * 1.5f; p.ra = 22; p.lu = -6; p.lf = 14 + c * 2; p.rt = 4; p.rs = -26; p.lt = 2; p.ls = -2; }
+    return p;
+}
+static bool folkSheet(const std::string& dir, const std::string& name, Kind k) {
+    Sheet out(SMALL.w * 6, SMALL.h);
+    for (int i = 0; i < 6; i++) { Model m; build(m, k, 0, folkPose(k, i / 6.f)); raster(out, i * SMALL.w, 0, m, SMALL, sizeOf(k), k); }
+    return write(dir, name, out);
+}
+static bool portraits(const std::string& dir) {  // 48x48: Elda, Tom, Bram, tendero
+    Sheet out(48 * 4, 48);
+    const Kind who[4] = {ELDA, TOM, BRAM, SHOPKEEPER};
+    for (int i = 0; i < 4; i++) {
+        Model m; Pose p = folkPose(who[i], .25f);
+        if (i == 0) { p.lean = 6; p.head = 0; }
+        if (i == 1) p.head = -4;
+        p.x = -4;
+        build(m, who[i], 0, p);
+        raster(out, i * 48, 0, m, {48, 48, 24, 24 + int(70 / .62f), .62f}, 1, who[i]);
+    }
+    return savePng(dir + "/portraits.png", out.c);
+}
+// Objetos del mundo, 48x40 apoyados en (24,35): cofre, cofre abierto, caja fuerte, caja abierta, hongo dorado, caballito.
+static bool props(const std::string& dir) {
+    const Cell cell{48, 40, 24, 35, 1.7f};
+    Sheet out(cell.w * 6, cell.h);
+    for (int i = 0; i < 6; i++) {
+        Model m; Frame o;
+        if (i < 4) {
+            const bool open = i % 2, strong = i >= 2;
+            const Mat body = strong ? DSTEEL : WOOD, band = strong ? GOLD : DSTEEL;
+            m.box(o.at({0, 8.5f, 0}), {10, 8.5f, 16}, 1, body, 0, strong ? PLAIN : BANDS);
+            for (int s = -1; s <= 1; s += 2) { m.next(); m.box(o.at({0, 8.5f, 11.f * s}), {10.8f, 8.8f, 1.7f}, .5f, band); }
+            m.next();
+            if (!open) {
+                if (strong) m.box(o.at({0, 19, 0}), {10.6f, 2.6f, 16.6f}, 1, body); else m.cone({0, 16, -12}, {0, 16, 12}, 9.6f, 9.6f, body);
+                for (int s = -1; s <= 1; s += 2) { m.next(); if (strong) m.box(o.at({0, 19, 11.f * s}), {11.2f, 3, 1.7f}, .5f, band); else m.cone({0, 16.2f, 10.2f * s}, {0, 16.2f, 12.6f * s}, 10.2f, 10.2f, band); }
+                m.next(); m.box(o.at({11.4f, 15, 0}), {1.2f, 3.4f, 2.8f}, .6f, strong ? RED : GOLD);
+            } else {
+                Frame lid = o.at({-11, 18, 0}).pitch(-68);
+                m.box(lid.at({9, 1, 0}), {10, 2.6f, 16}, 1.4f, body);
+                for (int s = -1; s <= 1; s += 2) { m.next(); m.box(lid.at({9, 1, 11.f * s}), {10.4f, 3.2f, 1.7f}, .5f, band); }
+                m.next(); m.box(o.at({0, 16.6f, 0}), {8, .9f, 14}, .4f, DARK);
+            }
+        } else if (i == 4) {
+            m.cone({0, 0, 0}, {.8f, 9, 0}, 2.6f, 1.9f, BONE); m.next(); m.cup(o.at({.8f, 7.6f, 0}), {8.6f, 7.4f, 8.6f}, 0, GLOW);
+            m.next(); m.cone({6, 0, 5}, {6.4f, 5, 5.4f}, 1.7f, 1.3f, BONE); m.next(); m.cup(o.at({6.4f, 4, 5.4f}), {5, 4.4f, 5}, 0, GLOW);
+        } else {
+            for (int a = -1; a <= 1; a += 2) for (int s = -1; s <= 1; s += 2) m.cone({5.5f * a, 11, 2.6f * s}, {7.5f * a, 3, 3.4f * s}, 1.8f, 1.5f, WOOD);
+            m.next(); m.cone({-7, 12, 0}, {6, 12, 0}, 4, 4, WOOD); m.cone({6, 13, 0}, {10.5f, 21, 0}, 3.4f, 2.6f, WOOD, 2); m.cone({10.5f, 21, 0}, {15, 18.6f, 0}, 2.8f, 2, WOOD, 1.5f);
+            m.next(); m.cone({5, 18, 0}, {8.6f, 25, 0}, 1.8f, 1.4f, PLUME); m.next(); m.cone({-10, 13, 0}, {-13.5f, 7, 0}, 1.8f, .8f, PLUME); m.next(); m.box(o.at({-.6f, 15.4f, 0}), {3.6f, 1.6f, 4.2f}, .8f, RED);
+            for (int s = -1; s <= 1; s += 2) { m.next(); m.cone({-11, 3, 3.8f * s}, {0, 1.2f, 3.8f * s}, 1.2f, 1.2f, MUSTARD); m.cone({0, 1.2f, 3.8f * s}, {12, 3.4f, 3.8f * s}, 1.2f, 1.2f, MUSTARD); }
+        }
+        raster(out, i * cell.w, 0, m, cell, 1, HERO);
+    }
+    return write(dir, "props", out);
+}
+static bool relics(const std::string& dir) {  // iconos de 32x32, en el orden de RELIC_INFO
+    Sheet out(32 * 5, 32);
+    Frame v; v.x = toModel({1, 0, 0}); v.z = toModel({0, 0, 1});
+    Frame side = v; side.x = toModel({.2f, 0, .98f}); side.z = toModel({.98f, 0, -.2f});  // de frente al jugador
+    for (int i = 0; i < 5; i++) {
+        Model m;
+        auto P = [&](float x, float y, float z = 0) { return v.out({x, y, z}); };
+        if (i == 0) {
+            for (int k = -2; k <= 2; k++) { m.next(); m.cone(P(k * .6f, -12), P(k * 3.2f, 6), 1, .8f, LEAF); m.ell(v.at({k * 3.6f, 8.f - std::abs(k), float(k & 1)}).pitch(k * 12.f), {2.7f, 5, 1.6f}, LEAF, 1); }
+            m.next(); m.ring(v.at({0, -4, 0}), 3, 3, 1.3f, RED);
+        } else if (i == 1) {
+            m.ell(v, {11, 11, 2.4f}, GOLD); m.next(); Frame f = v; f.y = v.z; f.z = v.y * -1; m.ring(f, 10.2f, 10.2f, 1.3f, GOLD);
+            m.next(); m.box(v.at({0, 0, 2}), {1.3f, 5.6f, 1.2f}, .4f, RUST); m.box(v.at({0, 1.6f, 2}), {4.2f, 1.3f, 1.2f}, .4f, RUST);
+        } else if (i == 2) m.add({SHIELD, side.at({0, 2, 0}), {10, 14, 0}, {}, 0, 0, STEEL, 0, 0, CROSS, {}, 0});
+        else if (i == 3) {
+            m.add({CAPE, side.at({0, 10, 0}), {1, -10, 0}, {2, -22, 0}, 6, 11, TEAL, 0, 0, HEM, {}, 0});
+            m.next(); m.ring(v.at({0, 10.5f, 0}).pitch(0), 5, 4, 1.9f, TEAL, 1.2f); m.next(); m.ell(v.at({0, 9.5f, 5}), {2.2f, 2.2f, 1.6f}, GOLD);
+        } else {
+            Frame f = v; f.y = v.z; f.z = v.y * -1; m.ring(f.at({-3, 0, -7}), 6, 6, .8f, LEATHER);
+            m.next(); m.cone(P(-4, 5, 2), P(-1, -3, 2), 4.4f, 3.4f, BONE); m.cone(P(-1, -3, 2), P(6, -12, 2), 3.4f, .4f, BONE, 2); m.next(); m.cone(P(-5, 7, 2), P(-3.6f, 3.6f, 2), 4.4f, 5, GOLD);
+        }
+        raster(out, i * 32, 0, m, {32, 32, 16, 16, 1}, 1, SOLDIER);
+    }
+    return savePng(dir + "/relics.png", out.c);
+}
+
 bool makeActors(const std::string& dir, const std::string& only) {
     CreateDirectoryA((dir + "/maps").c_str(), nullptr);
     struct Job { const char* name; Kind k; int tier; };
     static const Job jobs[] = {{"hero_rod", HERO, 0}, {"hero_dagger", HERO, 1}, {"hero_axe", HERO, 2}, {"hero_sword", HERO, 3}, {"skeleton", SKELETON, 0}, {"soldier", SOLDIER, 0},
         {"king", KING, 0}, {"shopkeeper", SHOPKEEPER, 0}, {"goblin", GOBLIN, 0}, {"spider", SPIDER, 0}, {"wolf", WOLF, 0}, {"great_wolf", GREAT_WOLF, 0}};
     std::vector<std::future<bool>> all;
+    if (only.empty() || only == "vecinos") {
+        const std::pair<const char*, Kind> folk[] = {{"elda", ELDA}, {"tom", TOM}, {"bram", BRAM}};
+        for (auto& [n, k] : folk) all.push_back(std::async(std::launch::async, folkSheet, dir, std::string(n), k));
+        for (auto f : {portraits, props, relics}) all.push_back(std::async(std::launch::async, f, dir));
+    }
     for (auto& j : jobs) {
         std::string n = j.name;
         if (!only.empty() && only != n) continue;
